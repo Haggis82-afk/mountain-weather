@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mountain Weather</title>
+<meta name="description" content="Summit forecasts, satellite and cloud inversions for the Scottish hills">
+<meta name="theme-color" content="#1d2f38">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong>Mountain Weather</strong>
+  <nav aria-label="Screens">
+    <button data-tab="hill">Hill</button><button data-tab="map">Map</button><button data-tab="inv">Inversions</button>
+  </nav>
+</header>
+<p id="banner" role="status" hidden></p>
+<main>
+  <section id="hill">
+    <div class="pick">
+      <label class="sr" for="q">Find a Munro or Corbett</label>
+      <input id="q" type="search" placeholder="Find a Munro or Corbett" autocomplete="off">
+      <ul id="results" hidden></ul>
+    </div>
+    <div id="saved" class="chips"></div>
+    <div id="forecast"></div>
+  </section>
+  <section id="map" hidden>
+    <div class="bar">
+      <div class="seg" id="view" role="group" aria-label="Area"><button data-v="scotland">Scotland</button><button data-v="atlantic">Atlantic</button><button data-v="hill">Near my hill</button></div>
+      <div class="seg" id="layer" role="group" aria-label="Picture"><button data-v="geo">Satellite</button><button data-v="ir">Infrared</button><button data-v="fog">Low cloud</button></div>
+      <label class="tick"><input type="checkbox" id="radar"> Rain radar</label>
+    </div>
+    <div class="screen"><canvas id="cv" aria-label="Satellite and radar picture"></canvas><div id="stamp"></div></div>
+    <div class="play"><button id="play">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Picture time"></div>
+    <p id="mapnote" class="note"></p>
+  </section>
+  <section id="inv" hidden></section>
+</main>
+<footer>
+  <p>Check the written forecasts too: <a href="https://www.mwis.org.uk/forecasts" target="_blank" rel="noopener">MWIS mountain forecast</a> and <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS avalanche reports</a>.</p>
+  <p class="small">A planning aid only. Forecast: Met Office models through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), worked out for each summit by this app. Satellite: © EUMETSAT. Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>. Hill lists: <a href="https://en.wikipedia.org/wiki/List_of_Munro_mountains" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA).</p>
+</footer>
+<script src="hills.js"></script><script src="calc.js"></script><script src="app.js"></script>
+</body>
+</html>
