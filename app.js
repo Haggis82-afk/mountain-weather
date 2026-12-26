@@ -11,7 +11,7 @@
       }
     }
   }
-  var hills = HILLS.map(function (h) { return { id: h[0] + '|' + h[2], name: h[0], m: h[1], lat: h[2], lon: h[3], kind: h[4] === 'M' ? 'Munro' : 'Corbett', area: h[5] }; });
+  var hills = HILLS.map(function (h) { return { id: h[0] + '|' + h[2], name: h[0], m: h[1], lat: h[2], lon: h[3], kind: h[4] === 'M' ? 'Munro' : 'Corbett', area: h[5], url: 'https://www.walkhighlands.co.uk/' + (h[4] === 'M' ? 'munros/' : 'corbetts/') + h[6] }; });
   var byId = {}; hills.forEach(function (h) { byId[h.id] = h; });
   var saved = get('saved', []).filter(function (x) { return byId[x]; });
   var hill = byId[get('hill', '')] || hills[0], limit = get('limit', 25), day = 0, sel = null, tab = 'hill', data = null;
@@ -99,7 +99,7 @@
   }
   function draw(failed) {
     chips(); var el = $('forecast'), isSaved = saved.indexOf(hill.id) >= 0;
-    var head = '<div class="top"><div><h1>' + hill.name + '</h1><div class="note">' + hill.kind + ', ' + hill.m + ' m (' + ft(hill.m) + ' ft). ' + hill.area + '</div></div><button id="save" aria-pressed="' + isSaved + '">' + (isSaved ? 'Saved' : 'Save') + '</button></div>';
+    var head = '<div class="top"><div><h1>' + hill.name + '</h1><div class="note">' + hill.kind + ', ' + hill.m + ' m (' + ft(hill.m) + ' ft). ' + hill.area + '. <a href="' + hill.url + '" target="_blank" rel="noopener">Routes on Walkhighlands</a></div></div><button id="save" aria-pressed="' + isSaved + '">' + (isSaved ? 'Saved' : 'Save') + '</button></div>';
     var bind = function () { $('save').onclick = function () { saved = isSaved ? saved.filter(function (i) { return i !== hill.id; }) : saved.concat(hill.id); put('saved', saved); draw(failed); }; };
     var days = data ? build(data, hill.m) : [];
     if (!days.length) { el.innerHTML = head + '<p>' + (failed ? "Can't get the forecast. Check your connection and try again." : 'Getting the forecast…') + '</p>' + (failed ? '<button id="again">Try again</button>' : ''); bind(); if ($('again')) $('again').onclick = refresh; return; }
@@ -223,15 +223,16 @@
     var name = function (d) { return new Date(d.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }); }, short = function (id) { return byId[id].name.replace(/ \(.*\)$/, ''); };
     var order = days.slice().sort(function (a, b) { return b.areas[0].s - a.areas[0].s; }), at = wkDay < 0 || wkDay >= days.length ? days.indexOf(order[0]) : wkDay, d = days[at], best = d.areas[0];
     var facts = function (o) { return hh(o.from) + ' to ' + hourAfter(o.to) + '. Summit wind up to ' + Math.round(o.W) + ' mph, gusts ' + Math.round(o.gust) + '. ' + (o.rain < .3 ? 'Dry' : (o.rain < 1 ? 'A little ' : '') + (o.snow ? (o.rain < 1 ? 'snow' : 'Snow') : (o.rain < 1 ? 'rain' : 'Rain')) + ' (' + o.rain.toFixed(1) + ' mm)') + '. Clear top ' + o.clear + '%. Feels like ' + deg(o.feels) + '.'; };
-    var row = function (o, head, sub) { var l = Calc.outLabel(o.s); return '<li><button data-id="' + o.id + '" data-t="' + o.from + '"><span class="tag ' + col[l] + '">' + l + '</span><span><b>' + head + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '<small>' + facts(o) + '</small></span></button></li>'; };
+    var row = function (o, head, sub) { var l = Calc.outLabel(o.s); return '<li class="row"><span class="tag ' + col[l] + '">' + l + '</span><div><b>' + head + '</b><small>' + sub + '</small><small>' + facts(o) + '</small><button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + short(o.id) + '</button></div></li>'; };
+    var route = function (id, m) { return '<a href="' + byId[id].url + '" target="_blank" rel="noopener">' + short(id) + '</a>' + (m ? ' (' + byId[id].m + ' m)' : ''); };
     var mine = [hill.id].concat(saved.filter(function (i) { return i !== hill.id; })).filter(function (i) { return d.mine[i]; });
     var lead = best.s < .35 ? '<p class="warn">Poor on the tops everywhere on ' + name(d) + '. These are the least bad, so a low walk may be the better choice.</p>'
       : '<div class="window ' + (best.s >= .6 ? 'clear' : 'dry') + '"><b>' + best.name + '</b>' + (best.s >= .6 ? 'Best area on ' : 'Best of a mixed day on ') + name(d) + '.' + (order.length > 1 && order[0] !== d && order[0].areas[0].s - best.s > .08 ? ' ' + name(order[0]) + ' looks better.' : '') + '</div>';
     el.innerHTML = title + '<div class="days">' + days.map(function (q, i) { return '<button data-i="' + i + '" class="' + (i === at ? 'on' : '') + '">' + name(q) + ' ' + +q.date.slice(8) + '</button>'; }).join('') + '</div>' + lead +
       '<div class="limit"><label for="wlim">Most summit wind I\'d walk in</label><select id="wlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' +
-      '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a) { return row(a.top[0], a.name, 'Try ' + a.top.map(function (o) { return short(o.id) + ' (' + byId[o.id].m + ' m)'; }).join(', ')); }).join('') + '</ul>' +
-      '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(d.mine[i], short(i), byId[i].area); }).join('') + '</ul>' +
-      '<p class="note">Covers every Munro and Corbett. Times and figures are for the best few daylight hours on the first hill named. Tap one for the full forecast. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.</p>';
+      '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a) { return row(a.top[0], a.name, 'Try ' + a.top.map(function (o) { return route(o.id, true); }).join(', ')); }).join('') + '</ul>' +
+      '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(d.mine[i], route(i), byId[i].area); }).join('') + '</ul>' +
+      '<p class="note">Covers every Munro and Corbett. Times and figures are for the best few daylight hours on the first hill named. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.</p>';
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { wkDay = +b.dataset.i; drawWk(failed); }; });
     el.querySelectorAll('.places button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
     $('wlim').onchange = function () { limit = +this.value; put('limit', limit); loadWk(); };
