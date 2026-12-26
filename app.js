@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 7;
+  var VERSION = 8;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -377,7 +377,15 @@
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); if (b.dataset.tab === 'hill') refresh(); }; });
   function keepSaved() { saved.reduce(function (p, id) { return p.then(function () { return load(byId[id], 3600000).catch(function () {}); }); }, Promise.resolve()); }
-  drawWalks(); show('hill'); refresh(); keepSaved();
+  // A refresh comes back to the same screen, day and place on the page. Opening the app afresh starts on Hill.
+  window.addEventListener('pagehide', function () {
+    try { sessionStorage.setItem('at', JSON.stringify({ tab: tab, day: day, sel: sel, wkDay: wkDay, invDay: invDay, view: view, layer: layer, radar: $('radar').checked, y: window.scrollY })); } catch (e) {}
+  });
+  var at = null; try { at = JSON.parse(sessionStorage.getItem('at')); } catch (e) {}
+  if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; invDay = at.invDay; view = at.view; layer = at.layer; $('radar').checked = at.radar; }
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  drawWalks(); show(at ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
+  keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
   // ---------- updates ----------
