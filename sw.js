@@ -1,5 +1,5 @@
 // Keeps the app and the last pictures on the phone so it opens with no signal.
-var APP = 'app-v3', PICS = 'pics-v1', MAX = 260;
+var APP = 'app-v4', PICS = 'pics-v1', MAX = 260;
 var FILES = ['./', 'index.html', 'style.css', 'hills.js', 'calc.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(APP).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== APP && n !== PICS; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
