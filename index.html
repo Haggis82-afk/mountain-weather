@@ -17,6 +17,7 @@
     <button data-tab="hill">Hill</button><button data-tab="wk">Weekend</button><button data-tab="map">Map</button><button data-tab="inv">Inversions</button>
   </nav>
 </header>
+<div id="update" role="status" hidden><span>A new version is ready.</span> <button id="upgo">Update now</button></div>
 <p id="banner" role="status" hidden></p>
 <main>
   <section id="hill">
@@ -45,6 +46,7 @@
 <footer>
   <p>Check the written forecasts too: <a href="https://www.mwis.org.uk/forecasts" target="_blank" rel="noopener">MWIS mountain forecast</a> and <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS avalanche reports</a>.</p>
   <p class="small">A planning aid only. Forecast: Met Office models through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), worked out for each summit by this app. Satellite: © EUMETSAT. Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>. Hill lists: <a href="https://en.wikipedia.org/wiki/List_of_Munro_mountains" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA).</p>
+  <p class="small"><span id="ver"></span> <button id="upcheck">Check for updates</button></p>
 </footer>
 <script src="hills.js"></script><script src="calc.js"></script><script src="app.js"></script>
 </body>

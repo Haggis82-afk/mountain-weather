@@ -7,6 +7,7 @@ nav{display:flex;gap:4px}button{font:inherit;color:inherit;cursor:pointer;min-he
 nav button{background:none;border-color:transparent;color:#c9d8de}nav button.on{background:#fff;color:#16262e}
 :focus-visible{outline:3px solid #e9a93a;outline-offset:1px}
 main{max-width:900px;margin:auto;padding:12px}footer{max-width:900px;margin:auto;padding:4px 14px 28px;color:var(--soft)}a{color:inherit}
+#update{display:flex;gap:10px;justify-content:center;align-items:center;padding:8px 14px;background:var(--goB)}
 #banner{margin:0;padding:8px 14px;background:var(--midB);text-align:center}
 .sr{position:absolute;left:-999px}.small,.note{font-size:14px;color:var(--soft)}
 .pick{position:relative}#q{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}

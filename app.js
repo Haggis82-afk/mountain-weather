@@ -1,4 +1,5 @@
 (function () {
+  var VERSION = 6;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -378,5 +379,23 @@
   drawWalks(); show('hill'); refresh(); keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
+  // ---------- updates ----------
+  // Asks the web which version is newest. Never reloads by itself, so nothing half-typed is lost.
+  var checked = 0;
+  function checkUpdate() {
+    checked = Date.now();
+    return fetch('sw.js?now=' + checked, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (t) {
+      var newer = +t.match(/app-v(\d+)/)[1] > VERSION; $('update').hidden = !newer; return newer;
+    });
+  }
+  var quiet = function () { if (Date.now() - checked > 600000) checkUpdate().catch(function () {}); };
+  $('ver').textContent = 'Version ' + VERSION + '.';
+  $('upgo').onclick = function () { this.textContent = 'Updating…'; location.reload(); };
+  $('upcheck').onclick = function () {
+    var b = this; b.textContent = 'Checking…';
+    checkUpdate().then(function (n) { b.textContent = n ? 'New version ready' : 'Up to date'; if (n) scrollTo(0, 0); }, function () { b.textContent = "Can't check, no connection"; }).then(function () { setTimeout(function () { b.textContent = 'Check for updates'; }, 4000); });
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) quiet(); });
+  window.addEventListener('online', quiet); quiet();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 })();

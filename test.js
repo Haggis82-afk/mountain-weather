@@ -27,4 +27,5 @@ a.deepEqual(C.weekend(W),W.slice(0,2)); a.deepEqual(C.weekend(W.slice(1)),['2026
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
 a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);
+const rd=f=>require('fs').readFileSync(__dirname+'/'+f,'utf8'); a.equal(rd('sw.js').match(/app-v(\d+)/)[1],rd('app.js').match(/VERSION = (\d+)/)[1],'version numbers must match');
 console.log('all passed');
