@@ -143,12 +143,6 @@ var Calc = (function () {
       feels: Math.min.apply(null, h.map(function (x) { return x.feels; })), snow: h.some(function (x) { return x.rain > 0.1 && x.snow; }) };
   }
   function outLabel(s) { return s >= 0.6 ? 'Good' : s >= 0.35 ? 'Fair' : 'Poor'; }
-  // From the dates that still have enough daylight: this weekend's, or next weekend's once this one is over.
-  function weekend(dates) {
-    var dow = function (d) { return new Date(d + 'T12:00Z').getUTCDay(); }, we = dates.slice().sort().filter(function (d) { return dow(d) % 6 === 0; });
-    if (!we.length) return [];
-    return we.filter(function (d) { return d === we[0] || dow(we[0]) === 6 && Date.parse(d) - Date.parse(we[0]) === 864e5; });
-  }
 
   // Was the forecast right? f is what was forecast, w is what was found on the hill.
   var WINDS = [['Calm, under 10 mph', 0, 10], ['Breezy, 10 to 20 mph', 10, 20], ['Windy, 20 to 30 mph', 20, 30], ['Very windy, 30 to 40 mph', 30, 40], ['Hard to stand, over 40 mph', 40, 999]];
@@ -184,6 +178,6 @@ var Calc = (function () {
   }
 
   return { LEVELS: LEVELS, profile: profile, at: at, feels: feels, cloudBands: cloudBands, freezing: freezing, clearChance: clearChance,
-    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, outLabel: outLabel, weekend: weekend, layers: layers };
+    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, outLabel: outLabel, layers: layers };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;

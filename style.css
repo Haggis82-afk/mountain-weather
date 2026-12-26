@@ -1,5 +1,5 @@
-/* Drawn from the paper hill map: white sheet, magenta cover, brown contours, blue water, and height tints up the hill. */
-:root{color-scheme:light;--sheet:#fff;--ink:#23281f;--soft:#5c6355;--rule:#cfd6c4;--low:#eef3e4;--cover:#a8155a;--brown:#8f4a1d;--water:#1c6a9c;--go:#3f7f2c;--mid:#d08a00;--bad:#bb2f1f;--goB:#dcebcd;--midB:#fbe8b8;--badB:#f8d5cb;
+/* Drawn from the paper hill map: white sheet, Delta blue cover, brown contours, blue water, and height tints up the hill. */
+:root{color-scheme:light;--sheet:#fff;--ink:#23281f;--soft:#5c6355;--rule:#cfd6c4;--low:#eef3e4;--cover:#2979bf;--brown:#8f4a1d;--water:#1d5f96;--go:#3f7f2c;--mid:#d08a00;--bad:#bb2f1f;--goB:#dcebcd;--midB:#fbe8b8;--badB:#f8d5cb;
 --sign:Bahnschrift,"sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--sheet);color:var(--ink);font:16px/1.5 "Segoe UI",Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -32,6 +32,8 @@ footer{background:var(--low);margin-top:40px;padding:18px max(16px,calc(50% - 41
 .days{display:flex;gap:20px;overflow-x:auto;margin:18px 0 0;font-size:18px;border-bottom:1.5px solid var(--ink)}
 .days button{flex:none;border:0;border-radius:0;background:none;padding:4px 0;color:var(--soft);white-space:nowrap;border-bottom:5px solid transparent}
 .days button.on{color:var(--ink);background:none;font-weight:700;border-bottom-color:var(--cover)}.days :focus-visible{outline-offset:-3px}
+
+.days .dot{display:inline-block;width:11px;height:11px;margin-right:6px}.dot.g{background:var(--go);border-radius:50%}.dot.a{background:var(--mid)}.dot.r{background:var(--bad);clip-path:polygon(50% 0,100% 100%,0 100%)}
 
 /* the hill */
 .cut{display:block;width:calc(100% + 32px);margin:0 -16px;height:auto}
