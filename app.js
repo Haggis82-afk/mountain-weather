@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 11;
+  var VERSION = 12;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -14,6 +14,8 @@
   }
   var hills = HILLS.map(function (h) { return { id: h[0] + '|' + h[2], name: h[0], m: h[1], lat: h[2], lon: h[3], kind: h[4] === 'M' ? 'Munro' : 'Corbett', area: h[5], url: 'https://www.walkhighlands.co.uk/' + (h[4] === 'M' ? 'munros/' : 'corbetts/') + h[6] }; });
   var byId = {}; hills.forEach(function (h) { byId[h.id] = h; });
+  // Only Munros are ever recommended. Corbetts can still be looked up by name.
+  var munros = hills.filter(function (h) { return h.kind === 'Munro'; });
   var saved = get('saved', []).filter(function (x) { return byId[x]; });
   var hill = byId[get('hill', '')] || hills[0], limit = get('limit', 25), day = 0, sel = null, tab = 'hill', data = null;
 
@@ -213,9 +215,9 @@
   $('q').oninput = function () {
     var q = plain(this.value.trim()), ul = $('results'); ul.innerHTML = ''; ul.hidden = !q; if (!q) return;
     var hit = hills.filter(function (h) { return plain(h.name + ' ' + h.area).indexOf(q) >= 0; })
-      .sort(function (a, b) { return (plain(b.name).indexOf(q) === 0) - (plain(a.name).indexOf(q) === 0) || (plain(b.name).indexOf(q) >= 0) - (plain(a.name).indexOf(q) >= 0) || b.m - a.m; }).slice(0, 25);
-    hit.forEach(function (h) { var li = document.createElement('li'); li.innerHTML = '<button>' + h.name + ' <small>' + h.m + ' m, ' + h.area + '</small></button>'; li.firstChild.onclick = function () { pick(h); }; ul.appendChild(li); });
-    if (!hit.length) ul.innerHTML = '<li style="padding:10px 12px">No Munro or Corbett by that name.</li>';
+      .sort(function (a, b) { return (a.kind === 'Corbett') - (b.kind === 'Corbett') || (plain(b.name).indexOf(q) === 0) - (plain(a.name).indexOf(q) === 0) || (plain(b.name).indexOf(q) >= 0) - (plain(a.name).indexOf(q) >= 0) || b.m - a.m; }).slice(0, 25);
+    hit.forEach(function (h) { var li = document.createElement('li'); li.innerHTML = '<button>' + h.name + ' <small>' + (h.kind === 'Corbett' ? 'Corbett, ' : '') + h.m + ' m, ' + h.area + '</small></button>'; li.firstChild.onclick = function () { pick(h); }; ul.appendChild(li); });
+    if (!hit.length) ul.innerHTML = '<li style="padding:10px 12px">No Munro by that name.</li>';
   };
   document.addEventListener('click', function (e) { if (!e.target.closest('.pick')) $('results').hidden = true; });
 
@@ -233,7 +235,7 @@
     if (data) go(); else load(h, 1e9).then(function (r) { if (h !== hill) return; data = r; go(); }, function () {});
   }
   function cells() {
-    var c = {}; hills.forEach(function (h) { var k = Math.floor(h.lat / .25) + '_' + Math.floor(h.lon / .45); (c[k] = c[k] || []).push(h); });
+    var c = {}; munros.forEach(function (h) { var k = Math.floor(h.lat / .25) + '_' + Math.floor(h.lon / .45); (c[k] = c[k] || []).push(h); });
     return Object.keys(c).map(function (k) { c[k].sort(function (a, b) { return b.m - a.m; }); return c[k]; });
   }
   function rank(recs) {
@@ -253,19 +255,19 @@
     return seen.sort().map(function (d) { return { date: d, list: out[d].sort(function (a, b) { return b.s - a.s || b.clear - a.clear; }) }; });
   }
   function loadInv() {
-    inv = inv || get('inv', null); drawInv();
+    inv = inv || get('inv2', null); drawInv();
     if (inv && Date.now() - inv.t < 2 * 3600000) return;
     country().then(function (r) {
       inv = { t: r.t, days: rank(r.recs).slice(0, 4).map(function (d) { return { date: d.date, list: d.list.slice(0, 200) }; }) };
-      put('inv', inv); if (tab === 'inv') banner(''); drawInv();
+      put('inv2', inv); if (tab === 'inv') banner(''); drawInv();
     }).catch(function () { if (tab === 'inv' && inv) banner(offline() + ' Showing the list saved ' + ago(inv.t) + '.'); drawInv(true); });
   }
   function drawInv(failed) {
     var el = $('inv'), days = inv ? inv.days.filter(function (d) { return d.date >= now().slice(0, 10); }) : [];
-    if (!days.length) { el.innerHTML = '<h1>Cloud inversions</h1><p>' + (failed ? sorry() : 'Checking all ' + hills.length + ' hills…') + '</p>' + (failed ? '<button id="iagain">Try again</button>' : ''); if ($('iagain')) $('iagain').onclick = loadInv; return; }
+    if (!days.length) { el.innerHTML = '<h1>Cloud inversions</h1><p>' + (failed ? sorry() : 'Checking all ' + munros.length + ' Munros…') + '</p>' + (failed ? '<button id="iagain">Try again</button>' : ''); if ($('iagain')) $('iagain').onclick = loadInv; return; }
     invDay = Math.min(invDay, days.length - 1); var d = days[invDay], per = {}, list = d.list.filter(function (p) { per[p.g] = (per[p.g] || 0) + 1; return per[p.g] <= 2; }).slice(0, 12), best = list[0].s;
     el.innerHTML = '<h1>Best places for a cloud inversion</h1><div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === invDay, Calc.invLabel(q.list[0].s)); }).join('') + '</div>' +
-      (best < .15 ? '<div class="window sn"><b>No inversions</b>You need still, settled weather with cloud or fog trapped in the glens.' + (best < .05 ? '' : ' These are the nearest to it.') + '</div>' : '<p>Ranked across every Munro and Corbett, up to two hills from each area.</p>') +
+      (best < .15 ? '<div class="window sn"><b>No inversions</b>You need still, settled weather with cloud or fog trapped in the glens.' + (best < .05 ? '' : ' These are the nearest to it.') + '</div>' : '<p>Ranked across every Munro, up to two from each area.</p>') +
       (best < .05 ? '' : '<ul class="places">' + list.filter(function (p) { return p.s >= .05; }).slice(0, best < .15 ? 4 : 12).map(function (p) {
         var h = byId[p.id], l = Calc.invLabel(p.s);
         return '<li class="row"><div class="head ' + SOLID[l] + '"><h3><a href="' + h.url + '" target="_blank" rel="noopener">' + h.name + '</a></h3><span>' + l + '</span></div><p>' + h.m + ' m, ' + h.area + '</p><p>Best around ' + hh(p.t) + '. ' + (p.top === null ? 'Damp glens, mist may form' : 'Cloud top about ' + p.top + ' m, ' + (h.m - p.top) + ' m below the summit') + '. ' + (p.rise >= .5 ? p.rise + '° warmer air above. ' : '') + 'Summit wind ' + Math.round(p.W) + ' mph.</p><button data-id="' + d.list.indexOf(p) + '">Full forecast for ' + h.name.replace(/ \(.*\)$/, '') + '</button></li>';
@@ -278,25 +280,34 @@
   var wk = null, wkDay = -1;
   // Each area is scored on its best three hills, so there is a choice of good hills when you get there.
   // exact holds forecasts fetched for a hill's own spot; the rest use the nearest of the country-wide points.
+  function own() { return [hill.id].concat(saved.filter(function (i) { return i !== hill.id; })).map(function (i) { return byId[i]; }).filter(Boolean); }
+  function score(d) {
+    var o = Calc.dayOut(d.hours.filter(function (x) { return x.light; }), limit);
+    if (o) { o.s = +o.s.toFixed(3); ['W', 'gust', 'feels'].forEach(function (k) { o[k] = Math.round(o[k]); }); o.rain = +o.rain.toFixed(2); }
+    return o;
+  }
   function rankAreas(recs, exact) {
     var by = {};
     cells().forEach(function (group, g) {
       if (recs[g]) group.forEach(function (h) {
         build(exact[h.id] || recs[g], h.m).forEach(function (d) {
-          var o = Calc.dayOut(d.hours.filter(function (x) { return x.light; }), limit);
-          if (o) { o.id = h.id; o.s = +o.s.toFixed(3); ['W', 'gust', 'feels'].forEach(function (k) { o[k] = Math.round(o[k]); }); o.rain = +o.rain.toFixed(2); (by[d.date] = by[d.date] || []).push(o); }
+          var o = score(d); if (o) { o.id = h.id; (by[d.date] = by[d.date] || []).push(o); }
         });
       });
     });
     return Object.keys(by).sort().map(function (date) {
       var areas = {}, mine = {};
       by[date].sort(function (a, b) { return b.s - a.s; }).forEach(function (o) { var n = byId[o.id].area; (areas[n] = areas[n] || []).push(o); mine[o.id] = Object.assign({}, o, { id: undefined }); });
+      own().forEach(function (h) {
+        if (h.kind === 'Munro' || !exact[h.id]) return;
+        build(exact[h.id], h.m).forEach(function (q) { var o = q.date === date && score(q); if (o) mine[h.id] = Object.assign(o, { id: undefined }); });
+      });
       return { date: date, mine: mine, areas: Object.keys(areas).map(function (n) { var top = areas[n].slice(0, 3); return { name: n, top: top, s: top.reduce(function (t, o) { return t + o.s; }, 0) / top.length }; }).sort(function (a, b) { return b.s - a.s; }) };
     });
   }
   function loadWk() {
-    wk = wk || get('best', null); drawWk();
-    if (wk && wk.limit === limit && Date.now() - wk.t < 3600000 && wk.days.length) return;
+    wk = wk || get('best2', null); drawWk();
+    if (wk && wk.limit === limit && Date.now() - wk.t < 3600000 && wk.days.length && own().every(function (h) { return wk.days.some(function (d) { return d.mine[h.id]; }); })) return;
     country().then(function (r) {
       var lim = limit, rough = rankAreas(r.recs, r.exact), want = [hill.id].concat(saved);
       // Re-check the hills we are about to recommend with their own forecasts, so they match their Hill screen.
@@ -308,13 +319,13 @@
       }, function () { return { t: r.t, limit: lim, days: rough }; });
     }).then(function (res) {
       if (res.limit !== limit) return;
-      wk = res; put('best', wk); if (tab === 'wk') banner(''); drawWk();
+      wk = res; put('best2', wk); if (tab === 'wk') banner(''); drawWk();
     }).catch(function () { if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); drawWk(true); });
   }
   function drawWk(failed) {
     var el = $('wk'), days = wk ? wk.days.filter(function (d) { return d.date >= now().slice(0, 10); }) : [];
     var title = '<h1>Best areas to walk</h1>';
-    if (!days.length) { el.innerHTML = title + '<p>' + (failed ? sorry() : 'Checking all ' + hills.length + ' hills…') + '</p>' + (failed ? '<button id="wagain">Try again</button>' : ''); if ($('wagain')) $('wagain').onclick = loadWk; return; }
+    if (!days.length) { el.innerHTML = title + '<p>' + (failed ? sorry() : 'Checking all ' + munros.length + ' Munros…') + '</p>' + (failed ? '<button id="wagain">Try again</button>' : ''); if ($('wagain')) $('wagain').onclick = loadWk; return; }
     var name = function (d) { return new Date(d.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }); }, short = function (id) { return byId[id].name.replace(/ \(.*\)$/, ''); };
     var at = wkDay < 0 || wkDay >= days.length ? 0 : wkDay, d = days[at], best = d.areas[0];
     var facts = function (o) { return '<p>Best from ' + hh(o.from) + ' to ' + hourAfter(o.to) + '</p>' + strip([[Math.round(o.W) + ' mph', 'gusts ' + Math.round(o.gust), level(Math.max(o.W, o.gust / 1.5), limit * .8, limit)], o.rain < .3 ? ['Dry', o.rain < .05 ? 'all through' : 'or nearly', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1.5 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
@@ -331,8 +342,8 @@
     el.innerHTML = title + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === at, rate(q)); }).join('') + '</div>' + lead +
       '<div class="limit"><label for="wlim">Most summit wind I\'d walk in</label><select id="wlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a) { return row(a.top[0], a.name, a.top.map(function (o) { return route(o.id, true); }).join(', ')); }).join('') + '</ul>' +
-      '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(Object.assign({}, d.mine[i], { id: i }), route(i), byId[i].area); }).join('') + '</ul>' +
-      '<p class="note">Covers every Munro and Corbett. Times and figures are for the first hill named in each area. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + (Date.parse(d.date) - Date.now() > 1.5 * 864e5 ? ' This day is a way off, so treat it as a rough guide and check again nearer the time.' : '') + '</p>';
+      (!mine.length ? '' : '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(Object.assign({}, d.mine[i], { id: i }), route(i), byId[i].area); }).join('') + '</ul>') +
+      '<p class="note">Covers every Munro and nothing smaller. Times and figures are for the first one named in each area. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + (Date.parse(d.date) - Date.now() > 1.5 * 864e5 ? ' This day is a way off, so treat it as a rough guide and check again nearer the time.' : '') + '</p>';
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { wkDay = +b.dataset.i; drawWk(failed); }; });
     el.querySelectorAll('.places button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
     $('wlim').onchange = function () { limit = +this.value; put('limit', limit); loadWk(); };
@@ -421,7 +432,7 @@
   var at = null; try { at = JSON.parse(sessionStorage.getItem('at')); } catch (e) {}
   if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; invDay = at.invDay; view = at.view; layer = at.layer; $('radar').checked = at.radar; }
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  localStorage.removeItem('wk'); // from older versions
+  ['wk', 'best', 'inv'].forEach(function (k) { localStorage.removeItem(k); }); // from older versions
   drawWalks(); show(at ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
   keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
