@@ -18,7 +18,7 @@
 
   var plain = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase(); };
   var ft = function (m) { return Math.round(m * 3.28084).toLocaleString('en-GB'); };
-  var now = function () { return new Date().toLocaleString('sv-SE', { timeZone: 'Europe/London' }).replace(' ', 'T').slice(0, 16); };
+  var now = function (t) { return (t ? new Date(t) : new Date()).toLocaleString('sv-SE', { timeZone: 'Europe/London' }).replace(' ', 'T').slice(0, 16); };
   var hh = function (t) { return t.slice(11, 16); };
   var hourAfter = function (t) { return ('0' + (+t.slice(11, 13) + 1) % 24).slice(-2) + ':00'; };
   var dayName = function (d, i) { return i === 0 && d === now().slice(0, 10) ? 'Today' : new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }); };
@@ -44,11 +44,27 @@
   var busy = {};
   function load(h, maxAge) {
     var old = get('fc:' + h.id, null);
-    if (old && Date.now() - old.t < maxAge) return Promise.resolve(old);
+    if (old && Date.now() - old.t < maxAge) { snap(h, old); return Promise.resolve(old); }
     if (!busy[h.id]) busy[h.id] = api([h], 7, true).then(function (d) {
-      var rec = { t: Date.now(), hourly: d.hourly, daily: d.daily }; put('fc:' + h.id, rec); return rec;
+      var rec = { t: Date.now(), hourly: d.hourly, daily: d.daily }; put('fc:' + h.id, rec); snap(h, rec); return rec;
     }).finally(function () { delete busy[h.id]; });
     return busy[h.id];
+  }
+  // Keep the forecast seen for each day, so a walk can be compared with it afterwards.
+  // Once a day reaches 9am its forecast is left alone: that is the one you set off with.
+  function snap(h, rec) {
+    var key = 'seen:' + h.id, seen = get(key, {}), made = now(rec.t), old = now(Date.now() - 10 * 864e5).slice(0, 10), days = {};
+    rec.hourly.time.forEach(function (t, i) {
+      var d = t.slice(0, 10), hr = t.slice(11, 13); if (hr < '05' || hr > '22' || seen[d] && (made >= d + 'T09:00' || seen[d].t >= rec.t)) return;
+      var x = Calc.hour(rec.hourly, i, h.m); if (!x) return;
+      (days[d] = days[d] || { t: rec.t, h: {} }).h[hr] = [Math.round(x.W), Math.round(x.gust), Math.round(x.T), x.clear, Math.round(x.rain * 10) / 10, x.snow ? 1 : 0, Math.round(x.inv.score * 100) / 100];
+    });
+    if (!Object.keys(days).length) return;
+    Object.keys(days).forEach(function (d) { seen[d] = days[d]; });
+    Object.keys(seen).forEach(function (d) { if (d < old) delete seen[d]; });
+    put(key, seen);
+    var all = Object.keys(localStorage).filter(function (k) { return k.indexOf('seen:') === 0; });
+    if (all.length > 60) all.map(function (k) { var s = get(k, {}); return [Math.max.apply(null, [0].concat(Object.keys(s).map(function (d) { return s[d].t; }))), k]; }).sort(function (a, b) { return a[0] - b[0]; }).slice(0, all.length - 60).forEach(function (p) { localStorage.removeItem(p[1]); });
   }
   // Every hour still worth showing, grouped by day.
   function build(rec, top) {
@@ -68,7 +84,7 @@
   // ---------- hill screen ----------
   function pick(h) {
     hill = h; put('hill', h.id); day = 0; sel = null; $('results').hidden = true; $('q').value = '';
-    show('hill'); refresh(); if (window.scrollTo) scrollTo(0, 0);
+    how = false; drawWalks(); show('hill'); refresh(); if (window.scrollTo) scrollTo(0, 0);
   }
   function refresh() {
     var h = hill; data = get('fc:' + h.id, null); draw();
@@ -99,8 +115,8 @@
   }
   function draw(failed) {
     chips(); var el = $('forecast'), isSaved = saved.indexOf(hill.id) >= 0;
-    var head = '<div class="top"><div><h1>' + hill.name + '</h1><div class="note">' + hill.kind + ', ' + hill.m + ' m (' + ft(hill.m) + ' ft). ' + hill.area + '. <a href="' + hill.url + '" target="_blank" rel="noopener">Routes on Walkhighlands</a></div></div><button id="save" aria-pressed="' + isSaved + '">' + (isSaved ? 'Saved' : 'Save') + '</button></div>';
-    var bind = function () { $('save').onclick = function () { saved = isSaved ? saved.filter(function (i) { return i !== hill.id; }) : saved.concat(hill.id); put('saved', saved); draw(failed); }; };
+    var head = '<div class="top"><div><h1>' + hill.name + '</h1><div class="note">' + hill.kind + ', ' + hill.m + ' m (' + ft(hill.m) + ' ft). ' + hill.area + '. <a href="' + hill.url + '" target="_blank" rel="noopener">Routes on Walkhighlands</a></div></div><div class="two"><button id="how">How was it?</button><button id="save" aria-pressed="' + isSaved + '">' + (isSaved ? 'Saved' : 'Save') + '</button></div></div>';
+    var bind = function () { $('how').onclick = function () { how = true; drawWalks(); $('walks').scrollIntoView({ block: 'start' }); }; $('save').onclick = function () { saved = isSaved ? saved.filter(function (i) { return i !== hill.id; }) : saved.concat(hill.id); put('saved', saved); draw(failed); }; };
     var days = data ? build(data, hill.m) : [];
     if (!days.length) { el.innerHTML = head + '<p>' + (failed ? "Can't get the forecast. Check your connection and try again." : 'Getting the forecast…') + '</p>' + (failed ? '<button id="again">Try again</button>' : ''); bind(); if ($('again')) $('again').onclick = refresh; return; }
     day = Math.min(day, days.length - 1); var d = days[day], light = d.hours.filter(function (x) { return x.light; });
@@ -124,6 +140,51 @@
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { day = +b.dataset.i; sel = null; draw(); }; });
     el.querySelectorAll('tbody tr').forEach(function (r) { r.onclick = function () { sel = r.dataset.t; draw(); }; });
     $('lim').onchange = function () { limit = +this.value; put('limit', limit); draw(); };
+  }
+  // ---------- how was it ----------
+  var walks = get('walks', []), how = false;
+  var CLOUD = { clear: 'Clear', mix: 'In and out of cloud', in: 'In cloud' }, RAIN = { dry: 'Dry', some: 'Showers', wet: 'Wet most of the time' };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var longDay = function (d) { return new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
+  function said(f) { return f ? 'wind ' + f.W + ' mph (gusts ' + f.gust + '), clear top ' + f.clear + '%, ' + (f.rain > .1 ? f.rain + ' mm ' + (f.snow ? 'snow' : 'rain') : 'dry') + ', ' + f.T + '°, inversion ' + Calc.invLabel(f.inv).toLowerCase() : 'none saved for that day'; }
+  function found(w) { return Calc.WINDS[w.wind][0].replace(/^\w/, function (c) { return c.toLowerCase(); }) + ', ' + CLOUD[w.cloud].toLowerCase() + ', ' + RAIN[w.rain].toLowerCase() + (w.inv ? ', saw an inversion' : ''); }
+  function drawWalks() {
+    var el = $('walks'), opt = function (o, pick) { return o.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === pick ? ' selected' : '') + '>' + p[1] + '</option>'; }).join(''); }, ask = [['', 'Choose']];
+    var pairs = function (o) { return ask.concat(Object.keys(o).map(function (k) { return [k, o[k]]; })); }, html = '';
+    if (how) {
+      var days = [], hrs = []; for (var i = 0; i < 9; i++) { var d = now(Date.now() - i * 864e5).slice(0, 10); days.push([d, i === 0 ? 'Today' : longDay(d)]); }
+      for (var k = 5; k < 23; k++) hrs.push([('0' + k).slice(-2), ('0' + k).slice(-2) + ':00']);
+      html = '<h2>How was ' + hill.name.replace(/ \(.*\)$/, '') + '?</h2><form class="form" id="hf"><label>Day<select id="hd">' + opt(days) + '</select></label><label>Time at the top<select id="hh">' + opt(hrs, now().slice(11, 13) < '13' && now().slice(11, 13) >= '05' ? now().slice(11, 13) : '13') + '</select></label>' +
+        '<label>Wind at the top<select id="hw" required>' + opt(ask.concat(Calc.WINDS.map(function (w, n) { return [n, w[0]]; }))) + '</select></label><label>View from the top<select id="hc" required>' + opt(pairs(CLOUD)) + '</select></label><label>Rain or snow<select id="hr" required>' + opt(pairs(RAIN)) + '</select></label>' +
+        '<label class="tick"><input type="checkbox" id="hi"> Saw a cloud inversion</label><label class="wide">Notes (if you like)<textarea id="hn" rows="2" maxlength="500"></textarea></label><p class="wide warn" id="he" role="alert" hidden></p><div class="wide two"><button type="button" id="hx">Cancel</button><button class="on">Save</button></div></form>';
+    }
+    if (walks.length) {
+      var rated = walks.filter(function (w) { return w.f; }), n = function (k) { return rated.filter(function (w) { return Calc.check(w.f, w)[k]; }).length; };
+      html += '<h2>Your walks</h2>' + (rated.length ? '<p>How often the forecast was right, from ' + rated.length + (rated.length === 1 ? ' walk' : ' walks') + ': wind ' + n('wind') + ' of ' + rated.length + ', cloud ' + n('cloud') + ' of ' + rated.length + ', rain ' + n('rain') + ' of ' + rated.length + '.</p>' : '') +
+        walks.slice().sort(function (a, b) { return a.date + a.hour < b.date + b.hour ? 1 : -1; }).map(function (w) {
+          var c = w.f && Calc.check(w.f, w);
+          return '<div class="walk"><b>' + esc(w.name) + '</b>, ' + longDay(w.date) + ', ' + w.hour + ':00<p>Forecast' + (w.f ? ' at ' + hh(now(w.f.t)) + ' on ' + longDay(now(w.f.t).slice(0, 10)).replace(/ \d{4}$/, '') : '') + ': ' + said(w.f) + '.</p><p>You found: ' + found(w) + '.</p>' + (w.note ? '<p>' + esc(w.note) + '</p>' : '') +
+            (c ? ['wind', 'cloud', 'rain'].map(function (k) { return '<span class="tag ' + (c[k] ? 'g' : 'r') + '">' + k.charAt(0).toUpperCase() + k.slice(1) + (c[k] ? ' right' : ' wrong') + '</span>'; }).join('') : '') + '<div><button data-del="' + w.k + '">Delete</button></div></div>';
+        }).join('') + '<button id="hcopy">Copy all my walks</button><p class="note">Your walks are kept only on this device. Copy them somewhere safe now and then.</p>';
+    }
+    el.innerHTML = html;
+    if (how) {
+      $('hx').onclick = function () { how = false; drawWalks(); };
+      $('hf').onsubmit = function (e) {
+        e.preventDefault(); var date = $('hd').value, hr = $('hh').value, fail = function (s) { $('he').textContent = s; $('he').hidden = false; };
+        if (date + 'T' + hr > now().slice(0, 13)) return fail("That time hasn't happened yet.");
+        var s = get('seen:' + hill.id, {})[date], x = s && s.h[hr];
+        var w = { k: Date.now(), id: hill.id, name: hill.name, date: date, hour: hr, wind: +$('hw').value, cloud: $('hc').value, rain: $('hr').value, inv: $('hi').checked, note: $('hn').value.trim(), f: x ? { t: s.t, W: x[0], gust: x[1], T: x[2], clear: x[3], rain: x[4], snow: x[5], inv: x[6] } : null };
+        var next = walks.concat(w); put('walks', next);
+        if (get('walks', []).length !== next.length) return fail("Couldn't save it. The phone's storage for this app is full or turned off.");
+        walks = next; how = false; drawWalks(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      };
+    }
+    el.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { if (!confirm('Delete this walk?')) return; walks = walks.filter(function (w) { return w.k !== +b.dataset.del; }); put('walks', walks); drawWalks(); }; });
+    if ($('hcopy')) $('hcopy').onclick = function () {
+      var b = this, t = walks.map(function (w) { return w.name + ', ' + longDay(w.date) + ' ' + w.hour + ':00\nForecast' + (w.f ? ' (fetched ' + now(w.f.t).replace('T', ' ') + ')' : '') + ': ' + said(w.f) + '\nFound: ' + found(w) + (w.note ? '\nNotes: ' + w.note : ''); }).join('\n\n');
+      navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = "Couldn't copy"; });
+    };
   }
   $('q').oninput = function () {
     var q = plain(this.value.trim()), ul = $('results'); ul.innerHTML = ''; ul.hidden = !q; if (!q) return;
@@ -314,7 +375,7 @@
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); if (b.dataset.tab === 'hill') refresh(); }; });
   function keepSaved() { saved.reduce(function (p, id) { return p.then(function () { return load(byId[id], 3600000).catch(function () {}); }); }, Promise.resolve()); }
-  show('hill'); refresh(); keepSaved();
+  drawWalks(); show('hill'); refresh(); keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

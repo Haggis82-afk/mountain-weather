@@ -24,4 +24,7 @@ const mix=on(fine,1000); mix[2]=on(storm,1200)[2]; a(C.dayOut(mix,25).s<.6,'one 
 const gale=on(fine,1000).map(h=>Object.assign({},h,{W:73,gust:91})),windy=on(fine,1000).map(h=>Object.assign({},h,{W:36,gust:45})); a(C.dayOut(windy,25).s>C.dayOut(gale,25).s,'least bad still ranks first'); a.equal(C.outLabel(C.dayOut(windy,25).s),'Poor');
 const W=['2026-12-26','2026-12-27','2026-12-28','2027-01-02','2027-01-03'];
 a.deepEqual(C.weekend(W),W.slice(0,2)); a.deepEqual(C.weekend(W.slice(1)),['2026-12-27']); a.deepEqual(C.weekend(W.slice(2)),W.slice(3)); a.deepEqual(C.weekend(['2026-12-28']),[]);
+// how was it
+const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
+a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);
 console.log('all passed');

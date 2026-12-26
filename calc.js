@@ -150,6 +150,13 @@ var Calc = (function () {
     return we.filter(function (d) { return d === we[0] || dow(we[0]) === 6 && Date.parse(d) - Date.parse(we[0]) === 864e5; });
   }
 
+  // Was the forecast right? f is what was forecast, w is what was found on the hill.
+  var WINDS = [['Calm, under 10 mph', 0, 10], ['Breezy, 10 to 20 mph', 10, 20], ['Windy, 20 to 30 mph', 20, 30], ['Very windy, 30 to 40 mph', 30, 40], ['Hard to stand, over 40 mph', 40, 999]];
+  function check(f, w) {
+    var b = WINDS[w.wind], wet = f.rain > 0.1;
+    return { wind: f.W >= b[1] - 5 && f.W <= b[2] + 5, cloud: w.cloud === 'clear' ? f.clear >= 50 : w.cloud === 'in' ? f.clear < 50 : f.clear >= 25 && f.clear <= 75, rain: (w.rain !== 'dry') === wet };
+  }
+
   function layers(hours) {
     if (!hours.length) return null;
     var min = function (f) { return Math.min.apply(null, hours.map(f)); }, max = function (f) { return Math.max.apply(null, hours.map(f)); };
@@ -177,6 +184,6 @@ var Calc = (function () {
   }
 
   return { LEVELS: LEVELS, profile: profile, at: at, feels: feels, cloudBands: cloudBands, freezing: freezing, clearChance: clearChance,
-    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, dayOut: dayOut, outLabel: outLabel, weekend: weekend, layers: layers };
+    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, outLabel: outLabel, weekend: weekend, layers: layers };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;
