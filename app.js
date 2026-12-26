@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 12;
+  var VERSION = 13;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -38,7 +38,7 @@
   // ---------- forecast data ----------
   var SURF = ['precipitation', 'precipitation_probability', 'cloud_cover_low', 'visibility', 'wind_speed_10m', 'wind_gusts_10m'];
   var busyNow = false; // the free forecast service has an hourly limit
-  var sorry = function () { return busyNow ? 'The forecast service has had too many requests. Try again in an hour.' : "Can't get the forecast. Check your connection and try again."; };
+  var sorry = function () { return busyNow ? 'The forecast service has had too many requests from this connection. Try mobile data, or try again later.' : "Can't get the forecast. Check your connection and try again."; };
   var offline = function () { return busyNow ? 'The forecast service is busy.' : 'No connection.'; };
   function api(points, days, dir) {
     var vars = SURF.slice();
@@ -322,6 +322,39 @@
       wk = res; put('best2', wk); if (tab === 'wk') banner(''); drawWk();
     }).catch(function () { if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); drawWk(true); });
   }
+  // A small map of where is better and worse. Every Munro colours the ground nearest to it, out to about 22 km,
+  // with its area's rating, so the map always agrees with the list below it.
+  var STEPS = [[.8, '#1f6b22', 'Very good'], [.6, '#5fa544', 'Good'], [.35, '#f5b01e', 'Fair'], [.06, '#ef7d62', 'Poor'], [.015, '#c5221a', 'Bad'], [-1, '#7a0f12', 'Worst']];
+  var shade = function (s) { return STEPS.filter(function (q) { return s >= q[0]; })[0][1]; };
+  var spots = null, spot = null, REACH = 22 / 111.2 * COAST.ky;
+  function ground() {
+    if (spots) return spots;
+    var p = munros.map(function (h) { return { h: h, x: (h.lon - COAST.west) * COAST.kx, y: (COAST.north - h.lat) * COAST.ky }; });
+    p.forEach(function (a) {
+      var c = []; for (var i = 0; i < 24; i++) c.push([a.x + REACH * Math.cos(i * Math.PI / 12), a.y + REACH * Math.sin(i * Math.PI / 12)]);
+      p.forEach(function (b) { // trim to the side nearer this hill
+        var dx = b.x - a.x, dy = b.y - a.y; if (b === a || dx * dx + dy * dy > 4 * REACH * REACH || !(dx || dy)) return;
+        var m = (b.x * b.x + b.y * b.y - a.x * a.x - a.y * a.y) / 2, f = function (q) { return m - q[0] * dx - q[1] * dy; }, o = [];
+        c.forEach(function (q, k) { var n = c[(k + 1) % c.length], u = f(q), v = f(n); if (u >= 0) o.push(q); if ((u >= 0) !== (v >= 0)) { var t = u / (u - v); o.push([q[0] + (n[0] - q[0]) * t, q[1] + (n[1] - q[1]) * t]); } });
+        c = o;
+      });
+      a.d = c.length ? 'M' + c.map(function (q) { return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'Z' : '';
+    });
+    return spots = p;
+  }
+  function miniMap(d) {
+    var p = ground(), by = {}; d.areas.forEach(function (a) { by[a.name] = a.top[0].s; });
+    var fill = {}; p.forEach(function (a) { var s = by[a.h.area]; if (s === undefined) return; var c = shade(s); fill[c] = (fill[c] || '') + a.d; });
+    var at = function (h) { return [(h.lon - COAST.west) * COAST.kx, (COAST.north - h.lat) * COAST.ky]; };
+    var town = [['Inverness', 57.478, -4.225, 'end'], ['Fort William', 56.817, -5.112, 'end'], ['Aberdeen', 57.149, -2.1, 'end'], ['Glasgow', 55.861, -4.25, 'start'], ['Ullapool', 57.895, -5.16, 'end'], ['Perth', 56.396, -3.437, 'start']];
+    var pic = '<svg viewBox="0 0 ' + COAST.w + ' ' + COAST.h + '" role="img" aria-label="Map of the Highlands coloured by how good each area is that day. The best areas are listed below."><clipPath id="land"><path d="' + COAST.d + '"/></clipPath><path class="land" d="' + COAST.d + '"/><g clip-path="url(#land)">' +
+      Object.keys(fill).map(function (c) { return '<path d="' + fill[c] + '" fill="' + c + '" stroke="' + c + '" stroke-width="1.5"/>'; }).join('') + '</g><path class="edge" d="' + COAST.d + '"/>' +
+      town.map(function (t) { var q = at({ lat: t[1], lon: t[2] }); return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="6" fill="#23281f" stroke="#fff" stroke-width="3"/><text x="' + (q[0] + (t[3] === 'end' ? -13 : 13)) + '" y="' + (q[1] + 9) + '" text-anchor="' + t[3] + '">' + t[0] + '</text>'; }).join('') +
+      d.areas.slice(0, 3).map(function (a, i) { var q = at(byId[a.top[0].id]); return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="25" fill="#fff" stroke="#23281f" stroke-width="4"/><text class="num" x="' + q[0] + '" y="' + (q[1] + 13) + '">' + (i + 1) + '</text>'; }).reverse().join('') + '</svg>';
+    var a = spot && d.areas.filter(function (q) { return q.name === spot; })[0], o = a && a.top[0];
+    return '<div class="mini">' + pic + '<div class="key">' + STEPS.map(function (q) { return '<span><i style="background:' + q[1] + '"></i>' + q[2] + '</span>'; }).join('') + '</div></div>' +
+      '<div class="spot" aria-live="polite">' + (o ? '<b>' + a.name + '</b><br>' + Calc.outLabel(o.s) + '. ' + o.W + ' mph wind, gusts ' + o.gust + '. ' + (o.rain < .3 ? 'Dry' : o.rain.toFixed(1) + ' mm ' + (o.snow ? 'snow' : 'rain')) + '. Clear top ' + o.clear + '%.<br><button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + byId[o.id].name.replace(/ \(.*\)$/, '') + '</button>' : '<span class="small">1, 2 and 3 are the best areas that day. Tap the map to see any other area.</span>') + '</div>';
+  }
   function drawWk(failed) {
     var el = $('wk'), days = wk ? wk.days.filter(function (d) { return d.date >= now().slice(0, 10); }) : [];
     var title = '<h1>Best areas to walk</h1>';
@@ -339,13 +372,18 @@
     var better = next ? ' ' + name(next) + ' looks better.' : '', b0 = best.top[0];
     var lead = '<div class="window ' + SOLID[r0] + '">' + (r0 === 'Poor' ? '<b>' + (b0.W > wk.limit ? 'Too windy' : 'Bad weather') + ' on the tops</b>Nowhere is good on ' + name(d) + '. The least bad is ' + best.name + ', with ' + b0.W + ' mph wind gusting ' + b0.gust + '. Take a low walk instead.'
       : '<b>' + best.name + '</b>' + (r0 === 'Good' ? 'Best area on ' : 'Best of a mixed day on ') + name(d) + '.') + better + '</div>';
-    el.innerHTML = title + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === at, rate(q)); }).join('') + '</div>' + lead +
+    el.innerHTML = title + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === at, rate(q)); }).join('') + '</div>' + lead + miniMap(d) +
       '<div class="limit"><label for="wlim">Most summit wind I\'d walk in</label><select id="wlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
-      '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a) { return row(a.top[0], a.name, a.top.map(function (o) { return route(o.id, true); }).join(', ')); }).join('') + '</ul>' +
+      '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a, i) { return row(a.top[0], (i + 1) + '. ' + a.name, a.top.map(function (o) { return route(o.id, true); }).join(', ')); }).join('') + '</ul>' +
       (!mine.length ? '' : '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(Object.assign({}, d.mine[i], { id: i }), route(i), byId[i].area); }).join('') + '</ul>') +
       '<p class="note">Covers every Munro and nothing smaller. Times and figures are for the first one named in each area. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + (Date.parse(d.date) - Date.now() > 1.5 * 864e5 ? ' This day is a way off, so treat it as a rough guide and check again nearer the time.' : '') + '</p>';
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { wkDay = +b.dataset.i; drawWk(failed); }; });
-    el.querySelectorAll('.places button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
+    el.querySelector('.mini svg').onclick = function (e) {
+      var r = this.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * COAST.w, y = (e.clientY - r.top) / r.height * COAST.h, near = null, m = REACH * REACH;
+      ground().forEach(function (a) { var q = (a.x - x) * (a.x - x) + (a.y - y) * (a.y - y); if (q < m) { m = q; near = a.h.area; } });
+      spot = near; drawWk(failed);
+    };
+    el.querySelectorAll('.places button, .spot button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
     $('wlim').onchange = function () { limit = +this.value; put('limit', limit); loadWk(); };
   }
 

@@ -1,7 +1,7 @@
 // Keeps the app and the last pictures on the phone so it opens with no signal.
 // For every release, raise this number and VERSION in app.js together (test.js checks they match).
-var APP = 'app-v12', PICS = 'pics-v1', MAX = 260;
-var FILES = ['./', 'index.html', 'style.css', 'hills.js', 'calc.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var APP = 'app-v13', PICS = 'pics-v1', MAX = 260;
+var FILES = ['./', 'index.html', 'style.css', 'hills.js', 'map.js', 'calc.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(APP).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== APP && n !== PICS; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
 function trim(c) { return c.keys().then(function (k) { return Promise.all(k.slice(0, Math.max(0, k.length - MAX)).map(function (r) { return c.delete(r); })); }); }
