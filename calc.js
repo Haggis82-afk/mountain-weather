@@ -136,6 +136,8 @@ var Calc = (function () {
     var n = Math.min(5, hours.length), best = null;
     for (var i = 0; i + n <= hours.length; i++) {
       var p = pts.slice(i, i + n), s = (p.reduce(function (a, b) { return a + b; }, 0) / n + Math.min.apply(null, p)) / 2;
+      // Over the limit is over the limit: never better than Poor, but still in order.
+      if (hours.slice(i, i + n).some(function (x) { return x.W > limit * 1.08; })) s *= 0.34;
       if (!best || s > best.s) best = { s: s, hours: hours.slice(i, i + n) };
     }
     var h = best.hours, max = function (k) { return Math.max.apply(null, h.map(function (x) { return x[k]; })); }, sum = function (k) { return h.reduce(function (a, x) { return a + x[k]; }, 0); };

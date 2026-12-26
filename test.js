@@ -22,6 +22,7 @@ const on=(h,z)=>['09','10','11','12','13','14'].map(t=>Object.assign({},C.hour(h
 const g=C.dayOut(on(fine,1000),25),bad=C.dayOut(on(storm,1200),25); a.equal(C.outLabel(g.s),'Good'); a.equal(C.outLabel(bad.s),'Poor');
 const mix=on(fine,1000); mix[2]=on(storm,1200)[2]; a(C.dayOut(mix,25).s<.6,'one stormy hour stops it being Good'); a.equal(C.dayOut(mix.slice(0,2),25),null);
 const gale=on(fine,1000).map(h=>Object.assign({},h,{W:73,gust:91})),windy=on(fine,1000).map(h=>Object.assign({},h,{W:36,gust:45})); a(C.dayOut(windy,25).s>C.dayOut(gale,25).s,'least bad still ranks first'); a.equal(C.outLabel(C.dayOut(windy,25).s),'Poor');
+const over=on(fine,1000).map((h,i)=>Object.assign({},h,{W:i===2||i===3?34:20,gust:36})); a.equal(C.outLabel(C.dayOut(over,30).s),'Poor','over the limit is Poor'); a.notEqual(C.outLabel(C.dayOut(over,35).s),'Poor');
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
 a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);
