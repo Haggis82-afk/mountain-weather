@@ -124,6 +124,32 @@ var Calc = (function () {
     return { kind: 'none', hours: best };
   }
 
+  // How good a hill day is, 0 to 1: the best five daylight hours in a row, judged on wind, rain and view.
+  // The worst hour counts as well as the average, so one stormy hour can't hide.
+  function dayOut(hours, limit) {
+    if (hours.length < 3) return null;
+    var pts = hours.map(function (x) {
+      // Smooth curves that never quite reach zero, so on a bad day the least bad still sorts to the top.
+      var wind = 1 / (1 + Math.pow(Math.max(x.W / limit, x.gust / (limit * 1.5)) / 1.05, 6)), dry = 1 / (1 + Math.pow(x.rain / 0.6, 1.5));
+      return wind * dry * (0.45 + 0.55 * x.clear / 100);
+    });
+    var n = Math.min(5, hours.length), best = null;
+    for (var i = 0; i + n <= hours.length; i++) {
+      var p = pts.slice(i, i + n), s = (p.reduce(function (a, b) { return a + b; }, 0) / n + Math.min.apply(null, p)) / 2;
+      if (!best || s > best.s) best = { s: s, hours: hours.slice(i, i + n) };
+    }
+    var h = best.hours, max = function (k) { return Math.max.apply(null, h.map(function (x) { return x[k]; })); }, sum = function (k) { return h.reduce(function (a, x) { return a + x[k]; }, 0); };
+    return { s: best.s, from: h[0].time, to: h[n - 1].time, W: max('W'), gust: max('gust'), rain: sum('rain'), clear: Math.round(sum('clear') / n / 5) * 5,
+      feels: Math.min.apply(null, h.map(function (x) { return x.feels; })), snow: h.some(function (x) { return x.rain > 0.1 && x.snow; }) };
+  }
+  function outLabel(s) { return s >= 0.6 ? 'Good' : s >= 0.35 ? 'Fair' : 'Poor'; }
+  // From the dates that still have enough daylight: this weekend's, or next weekend's once this one is over.
+  function weekend(dates) {
+    var dow = function (d) { return new Date(d + 'T12:00Z').getUTCDay(); }, we = dates.slice().sort().filter(function (d) { return dow(d) % 6 === 0; });
+    if (!we.length) return [];
+    return we.filter(function (d) { return d === we[0] || dow(we[0]) === 6 && Date.parse(d) - Date.parse(we[0]) === 864e5; });
+  }
+
   function layers(hours) {
     if (!hours.length) return null;
     var min = function (f) { return Math.min.apply(null, hours.map(f)); }, max = function (f) { return Math.max.apply(null, hours.map(f)); };
@@ -151,6 +177,6 @@ var Calc = (function () {
   }
 
   return { LEVELS: LEVELS, profile: profile, at: at, feels: feels, cloudBands: cloudBands, freezing: freezing, clearChance: clearChance,
-    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, layers: layers };
+    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, dayOut: dayOut, outLabel: outLabel, weekend: weekend, layers: layers };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;
