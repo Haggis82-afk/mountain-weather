@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 14;
+  var VERSION = 15;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -405,16 +405,102 @@
   function miniMap(d) {
     var p = ground(), by = {}; d.areas.forEach(function (a) { by[a.name] = a.top[0].s; });
     var fill = {}; p.forEach(function (a) { var s = by[a.h.area]; if (s === undefined) return; var c = shade(s); fill[c] = (fill[c] || '') + a.d; });
-    var at = function (h) { return [(h.lon - COAST.west) * COAST.kx, (COAST.north - h.lat) * COAST.ky]; };
-    var town = [['Inverness', 57.478, -4.225, 'end'], ['Fort William', 56.817, -5.112, 'end'], ['Aberdeen', 57.149, -2.1, 'end'], ['Glasgow', 55.861, -4.25, 'start'], ['Ullapool', 57.895, -5.16, 'end'], ['Perth', 56.396, -3.437, 'start']];
-    var pic = '<svg viewBox="0 0 ' + COAST.w + ' ' + COAST.h + '" role="img" aria-label="Map of the Highlands coloured by how good each area is that day. The best areas are listed below."><clipPath id="land"><path d="' + COAST.d + '"/></clipPath><path class="land" d="' + COAST.d + '"/><g clip-path="url(#land)">' +
-      Object.keys(fill).map(function (c) { return '<path d="' + fill[c] + '" fill="' + c + '" stroke="' + c + '" stroke-width="1.5"/>'; }).join('') + '</g><path class="edge" d="' + COAST.d + '"/>' +
-      town.map(function (t) { var q = at({ lat: t[1], lon: t[2] }); return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="6" fill="#23281f" stroke="#fff" stroke-width="3"/><text x="' + (q[0] + (t[3] === 'end' ? -13 : 13)) + '" y="' + (q[1] + 9) + '" text-anchor="' + t[3] + '">' + t[0] + '</text>'; }).join('') +
-      d.areas.slice(0, 3).map(function (a, i) { var q = at(byId[a.top[0].id]); return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="25" fill="#fff" stroke="#23281f" stroke-width="4"/><text class="num" x="' + q[0] + '" y="' + (q[1] + 13) + '">' + (i + 1) + '</text>'; }).reverse().join('') + '</svg>';
+    var pic = '<div class="zoomer"><svg role="img" aria-label="Map of the Highlands coloured by how good each area is that day. The best areas are listed below."><clipPath id="land"><path d="' + COAST.d + '"/></clipPath><path class="land" d="' + COAST.d + '"/><g clip-path="url(#land)">' +
+      Object.keys(fill).map(function (c) { return '<path d="' + fill[c] + '" fill="' + c + '" stroke="' + c + '" stroke-width="1.5"/>'; }).join('') + '</g><path class="edge" d="' + COAST.d + '"/><g id="pins"></g></svg><div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">\u2212</button><button id="zall">Whole map</button></div></div>';
     var a = spot && d.areas.filter(function (q) { return q.name === spot; })[0], o = a && a.top[0];
     return '<div class="mini">' + pic + '<div class="key">' + STEPS.map(function (q) { return '<span><i style="background:' + q[1] + '"></i>' + q[2] + '</span>'; }).join('') + '</div></div>' +
-      '<div class="spot" aria-live="polite">' + (o ? '<b>' + a.name + '</b><br>' + Calc.outLabel(o.s) + '. ' + o.W + ' mph wind, gusts ' + o.gust + '. ' + (o.rain < .3 ? 'Dry' : o.rain.toFixed(1) + ' mm ' + (o.snow ? 'snow' : 'rain')) + '. Clear top ' + o.clear + '%.<br><button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + byId[o.id].name.replace(/ \(.*\)$/, '') + '</button>' : '<span class="small">1, 2 and 3 are the best areas that day. Tap the map to see any other area.</span>') + '</div>';
+      '<div class="spot" aria-live="polite">' + (o ? '<b>' + a.name + '</b><br>' + Calc.outLabel(o.s) + '. ' + o.W + ' mph wind, gusts ' + o.gust + '. ' + (o.rain < .3 ? 'Dry' : o.rain.toFixed(1) + ' mm ' + (o.snow ? 'snow' : 'rain')) + '. Clear top ' + o.clear + '%.<br><button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + byId[o.id].name.replace(/ \(.*\)$/, '') + '</button>' : '<span class="small">1, 2 and 3 are the best areas that day. Tap the map for any other area. Zoom in to see the Munros, then tap one for its Walkhighlands page.</span>') + '</div>';
   }
+  // Zoom: mv is the middle of the view and how far in it is. Pins and names are redrawn so they stay the same size on screen.
+  var mv = { x: COAST.w / 2, y: COAST.h / 2, z: 1 }, ZMAX = 24, PINS = 2, lastScroll = 0, lastTap = null;
+  var TOWNS = [['Inverness', 57.478, -4.225, 'end', 1], ['Fort William', 56.817, -5.112, 'end', 1], ['Aberdeen', 57.149, -2.1, 'end', 1], ['Glasgow', 55.861, -4.25, 'start', 1], ['Ullapool', 57.895, -5.16, 'end', 1], ['Perth', 56.396, -3.437, 'start', 1],
+    ['Aviemore', 57.195, -3.825, 'end', 2], ['Braemar', 57.006, -3.398, 'start', 2], ['Pitlochry', 56.704, -3.73, 'start', 2], ['Portree', 57.413, -6.194, 'end', 2], ['Kyle of Lochalsh', 57.283, -5.714, 'end', 2], ['Crianlarich', 56.393, -4.618, 'start', 2], ['Oban', 56.415, -5.472, 'end', 2], ['Lairg', 58.022, -4.4, 'start', 2], ['Callander', 56.244, -4.215, 'start', 2],
+    ['Glencoe', 56.683, -5.102, 'end', 3], ['Kinlochewe', 57.604, -5.303, 'start', 3], ['Torridon', 57.546, -5.512, 'end', 3], ['Dalwhinnie', 56.935, -4.246, 'end', 3], ['Fort Augustus', 57.145, -4.681, 'start', 3], ['Killin', 56.468, -4.318, 'start', 3], ['Ballater', 57.05, -3.041, 'start', 3], ['Shiel Bridge', 57.209, -5.421, 'end', 3], ['Mallaig', 57.006, -5.829, 'end', 3], ['Tyndrum', 56.436, -4.712, 'end', 3], ['Durness', 58.569, -4.746, 'start', 3], ['Tongue', 58.477, -4.418, 'start', 3], ['Newtonmore', 57.064, -4.12, 'end', 3], ['Tomintoul', 57.253, -3.378, 'start', 3], ['Sligachan', 57.29, -6.171, 'start', 5], ['Arrochar', 56.203, -4.745, 'end', 3], ['Aberfeldy', 56.62, -3.866, 'start', 3]];
+  var mapSvg = function () { return document.querySelector('.mini svg'); };
+  function mapBox() { // what the screen shows: size in pixels, and map units per pixel
+    var r = mapSvg().getBoundingClientRect(), w = r.width || 343, h = r.height || w * COAST.h / COAST.w, u = Math.max(COAST.w / w, COAST.h / h) / mv.z;
+    return { l: r.left, t: r.top, w: w, h: h, u: u, x: mv.x - w * u / 2, y: mv.y - h * u / 2 };
+  }
+  function zoomTo(z, px, py) { // keeps the point under the finger or mouse where it is
+    var b = mapBox(); if (px === undefined) { px = b.w / 2; py = b.h / 2; }
+    var x = b.x + px * b.u, y = b.y + py * b.u; mv.z = Math.max(1, Math.min(ZMAX, z)); b = mapBox();
+    mv.x = x - (px - b.w / 2) * b.u; mv.y = y - (py - b.h / 2) * b.u; paintPins();
+  }
+  function paintPins() {
+    var svg = mapSvg(), days = wk && wk.days.filter(function (q) { return q.date >= now().slice(0, 10); }); if (!svg || !days || !days.length) return;
+    var d = days[wkDay < 0 || wkDay >= days.length ? 0 : wkDay], b = mapBox(), keep = function (v, half, full) { return half * 2 >= full ? full / 2 : Math.max(half, Math.min(full - half, v)); };
+    mv.x = keep(mv.x, b.w * b.u / 2, COAST.w); mv.y = keep(mv.y, b.h * b.u / 2, COAST.h); b = mapBox();
+    svg.setAttribute('viewBox', [b.x, b.y, b.w * b.u, b.h * b.u].join(' ')); svg.setAttribute('class', mv.z > 1 ? 'in' : '');
+    $('zall').hidden = mv.z === 1; $('zout').disabled = mv.z === 1; $('zin').disabled = mv.z >= ZMAX;
+    var big = b.w > 600 ? 15 : 11, small = b.w > 600 ? 14 : 12.5, s = '', taken = [[b.w - 56, 0, b.w, 106]].concat(mv.z > 1 ? [[0, 0, 128, 56]] : []), hit = [];
+    var at = function (lat, lon) { return [((lon - COAST.west) * COAST.kx - b.x) / b.u, ((COAST.north - lat) * COAST.ky - b.y) / b.u]; }, seen = function (p) { return p[0] > -5 && p[1] > -5 && p[0] < b.w + 5 && p[1] < b.h + 25; };
+    var free = function (r) { return !taken.some(function (t) { return r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]; }); };
+    var f = function (n) { return n.toFixed(1); };
+    var top = d.areas.slice(0, 3).map(function (a) { return a.top[0].id; }), near = mv.z >= PINS;
+    var list = near ? munros.filter(function (h) { return top.indexOf(h.id) < 0; }).sort(function (a, c) { return c.m - a.m; }) : [];
+    var shown = top.map(function (id) { return byId[id]; }).concat(list).map(function (h) { return { h: h, p: at(h.lat, h.lon), n: top.indexOf(h.id) + 1 }; }).filter(function (q) { return seen(q.p); });
+    shown.forEach(function (q) { taken.push(q.n ? [q.p[0] - 12, q.p[1] - 12, q.p[0] + 12, q.p[1] + 12] : [q.p[0] - 7, q.p[1] - 21, q.p[0] + 7, q.p[1]]); });
+    TOWNS.forEach(function (t) {
+      var p = at(t[1], t[2]); if (mv.z < t[4] || !seen(p)) return; var w = t[0].length * big * .56 + 8, r = t[3] === 'end' ? [p[0] - w, p[1] - 8, p[0] + 4, p[1] + 8] : [p[0] - 4, p[1] - 8, p[0] + w, p[1] + 8];
+      if (t[4] > 1 && !free(r)) return; taken.push(r);
+      s += '<circle cx="' + f(p[0]) + '" cy="' + f(p[1]) + '" r="3" fill="#23281f" stroke="#fff" stroke-width="1.5"/><text class="town" font-size="' + big + '" x="' + f(p[0] + (t[3] === 'end' ? -6 : 6)) + '" y="' + f(p[1] + big * .34) + '" text-anchor="' + t[3] + '">' + t[0] + '</text>';
+    });
+    var names = '', pins = '';
+    shown.forEach(function (q) {
+      var n = q.h.name.replace(/ \(.*\)$/, ''), x = q.p[0], y = q.p[1], cy = q.n ? y : y - 14;
+      if (near) {
+        hit.push({ h: q.h, x: x, y: cy });
+        if (mv.z >= 3) { var w = n.length * small * .54 + 4, off = q.n ? 14 : 9, R = [x + off, cy - 8, x + off + w, cy + 8], L = [x - off - w, cy - 8, x - off, cy + 8], r = free(R) && R[2] < b.w ? R : free(L) && L[0] > 0 ? L : null; if (r) { taken.push(r); names += '<text class="hill" font-size="' + small + '" x="' + f(r === R ? x + off : x - off) + '" y="' + f(cy + 4.5) + '" text-anchor="' + (r === R ? 'start' : 'end') + '">' + n + '</text>'; } }
+      }
+      var mark = q.n ? '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="11" fill="#fff" stroke="#23281f" stroke-width="2"/><text class="num" x="' + f(x) + '" y="' + f(y + 6) + '">' + q.n + '</text>'
+        : '<path d="M' + f(x) + ' ' + f(y) + 'c-1.500 -5 -6 -8 -6 -13.500a6 6 0 0 1 12 0c0 5.500 -4.500 8.500 -6 13.500Z" fill="#fff" stroke="#23281f" stroke-width="1.600"/><circle cx="' + f(x) + '" cy="' + f(y - 13.5) + '" r="2" fill="#23281f"/>';
+      pins = (near ? '<a href="' + q.h.url + '" target="_blank" rel="noopener" tabindex="-1"><title>' + n + ', ' + q.h.m + ' m</title>' + mark + '</a>' : mark) + pins;
+    });
+    $('pins').setAttribute('transform', 'translate(' + b.x + ' ' + b.y + ') scale(' + b.u + ')'); $('pins').innerHTML = s + names + pins; svg.hits = hit;
+  }
+  function bindMap(failed) {
+    var svg = mapSvg(), down = {}, moved = false, queued = false, later = function () { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; paintPins(); }); } };
+    var pts = function () { return Object.keys(down).map(function (k) { return down[k]; }); };
+    paintPins();
+    $('zin').onclick = function () { zoomTo(mv.z * 2); }; $('zout').onclick = function () { zoomTo(mv.z / 2); }; $('zall').onclick = function () { zoomTo(1); };
+    svg.addEventListener('touchstart', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    svg.addEventListener('touchmove', function (e) { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+    svg.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    svg.onpointerdown = function (e) { if (e.button) return; if (!pts().length) moved = false; down[e.pointerId] = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; };
+    svg.onpointermove = function (e) {
+      var p = down[e.pointerId]; if (!p) return; var all = pts(), b = mapBox();
+      if (all.length === 1) {
+        if (!moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 7) return;
+        if (!moved) { moved = true; try { svg.setPointerCapture(e.pointerId); } catch (x) {} }
+        if (mv.z > 1) { mv.x -= (e.clientX - p.x) * b.u; mv.y -= (e.clientY - p.y) * b.u; later(); }
+        p.x = e.clientX; p.y = e.clientY;
+      } else if (all.length === 2) {
+        moved = true; var gap = function () { return Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y) || 1; }, mid = function (k) { return (all[0][k] + all[1][k]) / 2; };
+        var g = gap(), mx0 = mid('x'), my0 = mid('y'); p.x = e.clientX; p.y = e.clientY;
+        mv.x -= (mid('x') - mx0) * b.u; mv.y -= (mid('y') - my0) * b.u; zoomTo(mv.z * gap() / g, mid('x') - b.l, mid('y') - b.t);
+      }
+    };
+    svg.onpointerup = svg.onpointercancel = function (e) { delete down[e.pointerId]; };
+    svg.onpointerleave = function (e) { if (e.pointerType === 'mouse' && !moved) delete down[e.pointerId]; };
+    // The wheel zooms, but not while it is busy scrolling the page past the map.
+    svg.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey && Date.now() - lastScroll < 400 || mv.z === 1 && e.deltaY > 0 && !e.ctrlKey) return;
+      e.preventDefault(); var b = mapBox(); zoomTo(mv.z * Math.pow(2, -Math.max(-100, Math.min(100, e.deltaY * (e.deltaMode ? 33 : 1))) / (e.ctrlKey ? 60 : 200)), e.clientX - b.l, e.clientY - b.t);
+    }, { passive: false });
+    svg.onclick = function (e) {
+      e.preventDefault(); if (moved) { moved = false; return; }
+      var b = mapBox(), px = e.clientX - b.l, py = e.clientY - b.t, hill1 = null, far = 20;
+      (svg.hits || []).forEach(function (q) { var g = Math.hypot(q.x - px, q.y - py); if (g < far) { far = g; hill1 = q.h; } });
+      if (hill1) { window.open(hill1.url, '_blank', 'noopener'); return; }
+      if (lastTap && Date.now() - lastTap.t < 350 && Math.hypot(lastTap.x - px, lastTap.y - py) < 30) { lastTap = null; zoomTo(mv.z * 2, px, py); return; }
+      lastTap = { t: Date.now(), x: px, y: py };
+      var x = b.x + px * b.u, y = b.y + py * b.u, near = null, m = REACH * REACH;
+      ground().forEach(function (a) { var q = (a.x - x) * (a.x - x) + (a.y - y) * (a.y - y); if (q < m) { m = q; near = a.h.area; } });
+      spot = near; drawWk(failed);
+    };
+  }
+  window.addEventListener('scroll', function () { lastScroll = Date.now(); }, { passive: true });
+  window.addEventListener('resize', function () { if (tab === 'wk') paintPins(); });
   function drawWk(failed) {
     var el = $('wk'), days = wk ? wk.days.filter(function (d) { return d.date >= now().slice(0, 10); }) : [];
     var title = '<h1>Best areas to walk</h1>';
@@ -438,11 +524,7 @@
       (!mine.length ? '' : '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(Object.assign({}, d.mine[i], { id: i }), route(i), byId[i].area); }).join('') + '</ul>') +
       '<p class="note">Covers every Munro and nothing smaller. Times and figures are for the first one named in each area. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + (Date.parse(d.date) - Date.now() > 1.5 * 864e5 ? ' This day is a way off, so treat it as a rough guide and check again nearer the time.' : '') + '</p>';
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { wkDay = +b.dataset.i; drawWk(failed); }; });
-    el.querySelector('.mini svg').onclick = function (e) {
-      var r = this.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * COAST.w, y = (e.clientY - r.top) / r.height * COAST.h, near = null, m = REACH * REACH;
-      ground().forEach(function (a) { var q = (a.x - x) * (a.x - x) + (a.y - y) * (a.y - y); if (q < m) { m = q; near = a.h.area; } });
-      spot = near; drawWk(failed);
-    };
+    bindMap(failed);
     el.querySelectorAll('.places button, .spot button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
     $('wlim').onchange = function () { limit = +this.value; put('limit', limit); loadWk(); };
   }
@@ -526,10 +608,10 @@
   function keepSaved() { saved.reduce(function (p, id) { return p.then(function () { return load(byId[id], 3600000).catch(function () {}); }); }, Promise.resolve()); }
   // A refresh comes back to the same screen, day and place on the page. Opening the app afresh starts on Hill.
   window.addEventListener('pagehide', function () {
-    try { sessionStorage.setItem('at', JSON.stringify({ tab: tab, day: day, sel: sel, wkDay: wkDay, invDay: invDay, view: view, layer: layer, radar: $('radar').checked, y: window.scrollY })); } catch (e) {}
+    try { sessionStorage.setItem('at', JSON.stringify({ tab: tab, day: day, sel: sel, mv: mv, wkDay: wkDay, invDay: invDay, view: view, layer: layer, radar: $('radar').checked, y: window.scrollY })); } catch (e) {}
   });
   var at = null; try { at = JSON.parse(sessionStorage.getItem('at')); } catch (e) {}
-  if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; invDay = at.invDay; view = at.view; layer = at.layer; $('radar').checked = at.radar; }
+  if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; mv = at.mv || mv; invDay = at.invDay; view = at.view; layer = at.layer; $('radar').checked = at.radar; }
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   ['wk', 'best', 'inv'].forEach(function (k) { localStorage.removeItem(k); }); // from older versions
   drawWalks(); show(at ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
