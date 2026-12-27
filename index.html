@@ -14,7 +14,7 @@
 <header>
   <strong>Mountain Weather</strong>
   <nav aria-label="Screens">
-    <button data-tab="hill">Hill</button><button data-tab="wk">Best areas</button><button data-tab="map">Map</button><button data-tab="inv">Inversions</button>
+    <button data-tab="hill">Hill</button><button data-tab="here">Here</button><button data-tab="wk">Best areas</button><button data-tab="map">Map</button><button data-tab="inv">Inversions</button>
   </nav>
 </header>
 <div id="update" role="status" hidden><span>A new version is ready.</span> <button id="upgo">Update now</button></div>
@@ -26,10 +26,12 @@
       <input id="q" type="search" placeholder="Find a Munro" autocomplete="off">
       <ul id="results" hidden></ul>
     </div>
+    <button id="gohere">Weather where I am now</button>
     <div id="saved" class="chips"></div>
     <div id="forecast"></div>
     <div id="walks"></div>
   </section>
+  <section id="here" hidden></section>
   <section id="map" hidden>
     <div class="bar">
       <div class="seg" id="view" role="group" aria-label="Area"><button data-v="scotland">Scotland</button><button data-v="atlantic">Atlantic</button><button data-v="hill">Near my hill</button></div>

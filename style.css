@@ -26,6 +26,8 @@ footer{background:var(--low);margin-top:40px;padding:18px max(16px,calc(50% - 41
 .pick{position:relative}#q{width:100%;padding:10px 12px;border:1.5px solid var(--ink);border-radius:3px;background:var(--sheet)}
 #results{position:absolute;z-index:4;left:0;right:0;margin:-1px 0 0;padding:0;list-style:none;background:var(--sheet);border:1.5px solid var(--ink);max-height:330px;overflow:auto}
 #results button{width:100%;text-align:left;border:0;border-radius:0}#results small{color:var(--soft)}#results button:hover{background:var(--low)}
+#gohere{width:100%;margin-top:10px;background:var(--cover);border-color:var(--cover);color:#fff;font-weight:600}
+#here .window{margin-top:14px}#here tbody tr{cursor:default}#here th:nth-child(2),#here td:nth-child(2){text-align:left}#here th,#here td{padding-left:5px;padding-right:5px}#here th:first-child,#here td:first-child{padding-left:16px}#here th:last-child,#here td:last-child{padding-right:16px}#here .seg{margin:14px 0 0}
 .chips{display:flex;column-gap:18px;flex-wrap:wrap}.chips button{border:0;padding:0;color:var(--water);text-decoration:underline;text-underline-offset:3px;background:none}.chips button.on{color:var(--ink);text-decoration:none;font-weight:600;background:none}
 
 .top{margin-top:18px}.two{display:flex;gap:8px;flex-wrap:wrap}.top .two{margin-top:12px}.form .two{justify-content:end}

@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 13;
+  var VERSION = 14;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -40,8 +40,8 @@
   var busyNow = false; // the free forecast service has an hourly limit
   var sorry = function () { return busyNow ? 'The forecast service has had too many requests from this connection. Try mobile data, or try again later.' : "Can't get the forecast. Check your connection and try again."; };
   var offline = function () { return busyNow ? 'The forecast service is busy.' : 'No connection.'; };
-  function api(points, days, dir) {
-    var vars = SURF.slice();
+  function api(points, days, dir, extra) {
+    var vars = SURF.concat(extra || []);
     Calc.LEVELS.forEach(function (p) {
       ['temperature', 'relative_humidity', 'wind_speed', 'geopotential_height'].concat(dir ? ['wind_direction'] : []).forEach(function (n) { vars.push(n + '_' + p + 'hPa'); });
     });
@@ -50,8 +50,11 @@
     return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + j('lat') + '&longitude=' + j('lon') + '&hourly=' + vars.join(',') +
       '&daily=sunrise,sunset&models=ukmo_seamless&wind_speed_unit=mph&timezone=Europe%2FLondon&forecast_days=' + days, { signal: stop.signal })
       .then(function (r) { busyNow = r.status === 429; if (!r.ok) throw new Error('forecast ' + r.status); return r.json(); }, function (e) { busyNow = false; throw e; })
+      .then(function (r) { [].concat(r).forEach(ahead); return r; })
       .finally(function () { clearTimeout(timer); });
   }
+  // The service gives rain and gusts for the hour just gone. Move them so 14:00 means 14:00 to 15:00.
+  function ahead(r) { ['precipitation', 'precipitation_probability', 'wind_gusts_10m'].forEach(function (k) { var a = r.hourly[k]; if (a && a.length > 1) r.hourly[k] = a.slice(1).concat(a[a.length - 1]); }); }
   var busy = {};
   function load(h, maxAge) {
     var old = get('fc:' + h.id, null);
@@ -166,6 +169,63 @@
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { day = +b.dataset.i; sel = null; draw(); }; });
     el.querySelectorAll('tbody tr').forEach(function (r) { r.onclick = function () { sel = r.dataset.t; draw(); }; });
     $('lim').onchange = function () { limit = +this.value; put('limit', limit); draw(); };
+  }
+  // ---------- where I am now ----------
+  var here = get('here', null), hereN = get('hereN', 6), hereTop = 0, hereRun = 0;
+  function locate() {
+    var ask = function (o) { return new Promise(function (yes, no) { navigator.geolocation ? navigator.geolocation.getCurrentPosition(yes, no, o) : no({ code: 2 }); }); };
+    // GPS first. Indoors that can fail, so then take the rougher position from masts and wifi.
+    return ask({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }).catch(function (e) { if (e.code === 1) throw e; return ask({ enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }); });
+  }
+  function loadHere() {
+    var run = ++hereRun, live = function () { return run === hereRun && tab === 'here'; };
+    var fail = function (s) { if (!live()) return; if (here && hereHours().length) { banner(s + ' Showing the forecast for where you were ' + ago(here.t) + '.'); drawHere(''); } else drawHere(s); };
+    drawHere();
+    locate().then(function (p) {
+      var at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }, acc = p.coords.accuracy;
+      if (here && Math.hypot(here.lat - at.lat, (here.lon - at.lon) * .56) < .003 && Date.now() - here.t < 15 * 60000) { if (live()) { banner(''); drawHere(''); } return; }
+      return api([at], 3, true, ['temperature_2m', 'cloud_cover', 'wind_direction_10m']).then(function (d) {
+        var next = { t: Date.now(), lat: at.lat, lon: at.lon, acc: acc, m: Math.max(0, Math.round(d.elevation || 0)), hourly: d.hourly, daily: d.daily };
+        if (run !== hereRun) return;
+        here = next; if (hereTop < here.m + 50) hereTop = 0; put('here', here); if (live()) { banner(''); drawHere(''); }
+      }, function () { fail(sorry()); });
+    }, function (e) { fail(e.code === 1 ? "This app isn't allowed to see your location. Allow location for it in your phone or browser settings, then try again." : "Can't find where you are. Check location is switched on, then try again."); });
+  }
+  function hereHours() {
+    var h = here.hourly, n = now().slice(0, 13), out = [];
+    h.time.forEach(function (t, i) {
+      if (t.slice(0, 13) < n || out.length >= hereN) return;
+      var k = here.daily.time.indexOf(t.slice(0, 10)), light = k >= 0 && hourAfter(t) > hh(here.daily.sunrise[k]) && t < here.daily.sunset[k];
+      var up = hereTop ? Calc.hour(h, i, hereTop) : null, v = function (q) { return h[q] ? h[q][i] : null; }, x;
+      if (up) x = { T: up.T, W: up.W, gust: up.gust, D: up.D, feels: up.feels, cloud: up.bands.some(function (b) { return b[0] <= hereTop && b[1] >= hereTop; }) };
+      else { if (hereTop || v('temperature_2m') === null || v('wind_speed_10m') === null) return; x = { T: v('temperature_2m'), W: v('wind_speed_10m'), gust: Math.max(v('wind_gusts_10m') || 0, v('wind_speed_10m')), D: v('wind_direction_10m') }; x.feels = Calc.feels(x.T, x.W); }
+      x.time = t; x.light = light; x.rain = v('precipitation') || 0; x.wet = x.rain >= .1; x.snow = x.T < 1;
+      var c = v('cloud_cover'), vis = v('visibility');
+      x.word = x.wet ? (x.rain >= 4 ? 'Heavy ' : x.rain < 1 ? 'Light ' : '') + (x.snow ? 'snow' : 'rain') : x.cloud ? 'In cloud' : !hereTop && vis !== null && vis < 1000 ? 'Fog' : c === null ? 'Dry' : c >= 85 ? 'Cloudy' : c >= 40 ? 'Some cloud' : light ? 'Sunny' : 'Clear';
+      x.word = x.word.replace(/^./, function (q) { return q.toUpperCase(); });
+      out.push(x);
+    });
+    return out;
+  }
+  // msg: undefined while still looking, '' when done, otherwise what went wrong.
+  function drawHere(msg) {
+    var el = $('here'), title = '<h1>Weather where I am</h1>', hs = here ? hereHours() : [];
+    if (msg || !hs.length) { el.innerHTML = title + '<p>' + (msg || (msg === '' ? sorry() : 'Finding where you are…')) + '</p>' + (msg === undefined ? '' : '<button id="hagain">Try again</button>'); if ($('hagain')) $('hagain').onclick = loadHere; return; }
+    var max = function (k) { return Math.max.apply(null, hs.map(function (x) { return x[k]; })); }, wet = hs.filter(function (x) { return x.wet; }), kind = wet.some(function (x) { return x.snow; }) ? wet.every(function (x) { return x.snow; }) ? 'snow' : 'rain and snow' : 'rain';
+    var Kind = kind.replace(/^./, function (c) { return c.toUpperCase(); }), dry = hs.filter(function (x) { return !x.wet && x.time > (wet[0] || x).time; })[0], total = wet.reduce(function (a, x) { return a + x.rain; }, 0);
+    var lead = !wet.length ? 'Dry for the next ' + hs.length + ' hours' : wet.length === hs.length ? Kind + ' for the next ' + hs.length + ' hours' : wet[0] === hs[0] ? Kind + ' until about ' + hh(dry.time) : 'Dry until about ' + hh(wet[0].time) + ', then ' + kind;
+    var W = max('W'), g = max('gust'), rank = { g: 0, a: 1, r: 2 }, worst = Math.max(rank[level(Math.max(W, g / 1.5), limit * .8, limit)], rank[level(max('rain'), .099, 1)]);
+    var tops = []; for (var z = Math.ceil((here.m + 50) / 100) * 100; z <= 1300; z += 100) tops.push(z);
+    el.innerHTML = title + '<p class="note">' + here.lat.toFixed(3) + ', ' + here.lon.toFixed(3) + ', about ' + here.m + ' m up. ' + (here.acc > 1500 ? 'This position could be out by ' + Math.round(here.acc / 1000) + ' km. ' : '') + 'Forecast fetched ' + ago(here.t) + '.' + (msg === undefined ? ' Checking where you are now…' : '') + '</p>' +
+      '<div class="seg" role="group" aria-label="How far ahead">' + [3, 6, 12, 24].map(function (n) { return '<button data-n="' + n + '" class="' + (n === hereN ? 'on' : '') + '" aria-pressed="' + (n === hereN) + '">' + n + ' hours</button>'; }).join('') + '</div>' +
+      '<div class="window ' + ['sg', 'sa', 'sr2'][worst] + '"><b>' + lead + '</b>Wind up to ' + Math.round(W) + ' mph, gusts ' + Math.round(g) + '. Feels as cold as ' + deg(Math.min.apply(null, hs.map(function (x) { return x.feels; }))) + '.' + (wet.length ? ' About ' + total.toFixed(1) + ' mm in all.' : '') + '</div>' +
+      '<div class="limit"><label for="htop">Show the weather at</label><select id="htop"><option value="0">my height, ' + here.m + ' m</option>' + tops.map(function (z) { return '<option value="' + z + '"' + (z === hereTop ? ' selected' : '') + '>' + z + ' m, higher up</option>'; }).join('') + '</select></div>' +
+      '<div class="scroll"><table><thead><tr><th>Time</th><th>Weather</th><th>Rain<br>mm</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th></tr></thead><tbody>' +
+      hs.map(function (x) { return '<tr class="' + (x.light ? '' : 'dark') + '"><td>' + hh(x.time) + '</td><td>' + x.word + '</td><td class="' + level(x.rain, .099, 1) + '">' + (x.wet ? x.rain.toFixed(1) : 'Dry') + '</td><td class="' + level(Math.max(x.W, x.gust / 1.5), limit * .8, limit) + '">' + compass(x.D) + ' ' + Math.round(x.W) + ', ' + Math.round(x.gust) + '</td><td>' + deg(x.T) + '</td><td>' + deg(x.feels) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<p><button id="hagain">Update for where I am now</button></p><p class="note">Colours use your ' + limit + ' mph wind limit. Your position goes to the forecast service to get this, and the last one is kept on this device.</p>';
+    el.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { hereN = +b.dataset.n; put('hereN', hereN); drawHere(''); }; });
+    $('htop').onchange = function () { hereTop = +this.value; drawHere(''); };
+    $('hagain').onclick = loadHere;
   }
   // ---------- how was it ----------
   var walks = get('walks', []), how = false;
@@ -457,11 +517,12 @@
 
   // ---------- start ----------
   function show(t) {
-    tab = t; banner(''); ['hill', 'wk', 'map', 'inv'].forEach(function (x) { $(x).hidden = x !== t; });
+    tab = t; banner(''); ['hill', 'here', 'wk', 'map', 'inv'].forEach(function (x) { $(x).hidden = x !== t; });
     document.querySelectorAll('nav button').forEach(function (b) { b.className = b.dataset.tab === t ? 'on' : ''; });
-    if (t === 'map') startMap(); else { run++; stop(); } if (t === 'inv') loadInv(); if (t === 'wk') loadWk();
+    if (t === 'map') startMap(); else { run++; stop(); } if (t === 'inv') loadInv(); if (t === 'here') loadHere(); if (t === 'wk') loadWk();
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); if (b.dataset.tab === 'hill') refresh(); }; });
+  $('gohere').onclick = function () { show('here'); scrollTo(0, 0); };
   function keepSaved() { saved.reduce(function (p, id) { return p.then(function () { return load(byId[id], 3600000).catch(function () {}); }); }, Promise.resolve()); }
   // A refresh comes back to the same screen, day and place on the page. Opening the app afresh starts on Hill.
   window.addEventListener('pagehide', function () {
@@ -474,7 +535,7 @@
   drawWalks(); show(at ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
   keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'here') loadHere(); if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
   // ---------- updates ----------
   // Asks the web which version is newest. Never reloads by itself, so nothing half-typed is lost.
   var checked = 0;
