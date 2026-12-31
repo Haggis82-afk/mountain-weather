@@ -14,7 +14,7 @@
 <header>
   <strong>Mountain Weather</strong>
   <nav aria-label="Screens">
-    <button data-tab="hill">Hill</button><button data-tab="here">Here</button><button data-tab="wk">Best areas</button><button data-tab="inv">Inversions</button><button data-tab="av">Avalanche</button>
+    <button data-tab="hill">Hill</button><button data-tab="here">Here</button><button data-tab="wk">Best areas</button><button data-tab="inv">Inversions</button><button data-tab="av">Avalanche</button><button data-tab="gates">Snow gates</button>
   </nav>
 </header>
 <div id="update" role="status" hidden><span>A new version is ready.</span> <button id="upgo">Update now</button></div>
@@ -35,12 +35,13 @@
   <section id="wk" hidden></section>
   <section id="inv" hidden></section>
   <section id="av" hidden></section>
+  <section id="gates" hidden></section>
 </main>
 <footer>
   <p>Check the written forecasts too: <a href="https://www.mwis.org.uk/forecasts" target="_blank" rel="noopener">MWIS mountain forecast</a> and <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS avalanche reports</a>.</p>
   <p class="small">A planning aid only. Forecast: Met Office models through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), worked out for each summit by this app. Avalanche hazard: <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS</a>. Hill lists: <a href="https://en.wikipedia.org/wiki/List_of_Munro_mountains" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA).</p>
   <p class="small"><span id="ver"></span> <button id="upcheck">Check for updates</button></p>
 </footer>
-<script src="hills.js"></script><script src="map.js"></script><script src="calc.js"></script><script src="avalanche.js"></script><script src="app.js"></script>
+<script src="hills.js"></script><script src="map.js"></script><script src="calc.js"></script><script src="avalanche.js"></script><script src="gates.js"></script><script src="app.js"></script>
 </body>
 </html>

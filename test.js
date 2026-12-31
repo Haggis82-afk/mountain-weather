@@ -36,6 +36,8 @@ let was=2; for(let W=5;W<90;W+=1){const s=C.dayOut(on(fine,1000).map(h=>Object.a
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
 a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);
+// snow gates
+const G=require('./gates.js'); G.ROADS.forEach(r=>r.cams.forEach(c=>{a.match(c.img,/^https:\/\/(www\.snowgatecameras\.co\.uk|localapps\.pkc\.gov\.uk)\/.+\.jpg$/);a.ok(G.BY[c.by]);}));
 // avalanches
 const A=require('./avalanche.js'),inA=(la,lo)=>{const f=A.find(la,lo);return f.inside?f.area.n:0};
 a.equal(inA(56.7966,-5.0039),3,'Ben Nevis is in Lochaber'); a.equal(inA(57.0704,-3.6699),2); a.equal(inA(56.9601,-3.2447),5,'Lochnagar'); a.equal(inA(56.4538,-3.9916),0,'Ben Chonzie has no forecast'); a(A.find(56.4538,-3.9916).km>20);

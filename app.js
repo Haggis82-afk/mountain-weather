@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 21;
+  var VERSION = 22;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -691,11 +691,51 @@
     if ($('avagain')) $('avagain').onclick = function () { this.textContent = 'Trying…'; loadAv(); };
   }
 
+  // ---------- snow gates ----------
+  // A new picture is fetched first and swapped in when it arrives. The camera site sends an empty picture while a camera
+  // is uploading and is slow with several requests at once, so each site is asked for one at a time, with up to four tries.
+  var gateRun = 0;
+  function gatePics() {
+    var run = ++gateRun, figs = [].slice.call(document.querySelectorAll('#gates figure')), sites = {};
+    figs.forEach(function (f) { var h = f.dataset.img.split('/')[2]; (sites[h] = sites[h] || []).push({ f: f, tries: 0 }); });
+    Object.keys(sites).forEach(function (h) {
+      var line = sites[h], next = function () {
+        var q = line.shift(); if (!q || run !== gateRun || tab !== 'gates' || document.hidden) return;
+        var f = q.f, pic = new Image(), old = f.querySelector('img'), msg = f.querySelector('.gmsg'), over = false;
+        var end = function (ok) {
+          if (over) return; over = true; clearTimeout(limit); q.tries++;
+          if (ok) { pic.alt = f.dataset.alt; old.replaceWith(pic); f.classList.remove('late'); msg.hidden = true; next(); return; }
+          pic.onload = pic.onerror = null; pic.src = '';
+          if (q.tries < 4) { line.push(q); setTimeout(next, line.length > 1 ? 300 : 3000); return; }
+          f.classList.add('late'); msg.hidden = false; msg.textContent = old.getAttribute('src') ? "Can't get a newer picture. This is the last one." : "Can't get this picture just now. It will try again in a minute."; next();
+        };
+        var limit = setTimeout(function () { end(false); }, 12000);
+        pic.onload = function () { end(true); }; pic.onerror = function () { end(false); };
+        pic.src = f.dataset.img + '?t=' + Date.now();
+      };
+      next();
+    });
+  }
+  function drawGates() {
+    var link = function (u, t) { return '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>'; };
+    if (!document.querySelector('#gates figure')) $('gates').innerHTML = '<h1>Snow gate cameras</h1><p>Check the time printed on each picture. An old time means the camera has stopped.</p>'
+      + Gates.ROADS.map(function (r) {
+        return '<h2>' + r.road + ' ' + esc(r.name) + '</h2><div class="cams">' + r.cams.map(function (c) {
+          var by = Gates.BY[c.by];
+          return '<figure data-img="' + c.img + '" data-alt="' + esc(c.n + '. ' + c.d) + '"><div class="pic"><img alt=""></div><p class="gmsg">Getting the picture\u2026</p><figcaption><b>' + esc(c.n) + '</b><span>' + esc(c.d) + '. ' + link(by.u, esc(by.n)) + '</span></figcaption></figure>';
+        }).join('') + '</div>';
+      }).join('')
+      + '<h2>Other hill roads</h2><p>Traffic Scotland has cameras on the A9 at Drumochter, A82 at Altnafeadh (Glen Coe), A87 at Cluanie, A835 at Aultguish and A83 at the Rest and Be Thankful. Its pictures can only be seen on its own site.</p><p>' + link('https://www.traffic.gov.scot/traffic-information/traffic-cameras', 'Traffic Scotland cameras') + '</p><p>' + link('https://www.traffic.gov.scot/', 'Which gates are open or closed') + ': tick Snow Gates on the Traffic Scotland map.</p>'
+      + '<p class="note">The Snow Gate Cameras are paid for by local community councils. ' + link(Gates.BY[0].u, 'You can donate on their site') + '. Glenshee north and south pictures are copyright Perth &amp; Kinross Council.</p>';
+    gatePics();
+  }
+  setInterval(function () { if (tab === 'gates' && !document.hidden) gatePics(); }, 60000);
+
   // ---------- start ----------
   function show(t) {
-    tab = t; banner(''); ['hill', 'here', 'wk', 'inv', 'av'].forEach(function (x) { $(x).hidden = x !== t; });
+    tab = t; banner(''); ['hill', 'here', 'wk', 'inv', 'av', 'gates'].forEach(function (x) { $(x).hidden = x !== t; });
     document.querySelectorAll('nav button').forEach(function (b) { b.className = b.dataset.tab === t ? 'on' : ''; });
-    if (t === 'inv') loadInv(); if (t === 'here') loadHere(); if (t === 'wk') loadWk(); if (t === 'av') drawAv(); loadAv();
+    if (t === 'inv') loadInv(); if (t === 'here') loadHere(); if (t === 'wk') loadWk(); if (t === 'av') drawAv(); if (t === 'gates') drawGates(); loadAv();
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); if (b.dataset.tab === 'hill') refresh(); }; });
   $('gohere').onclick = function () { show('here'); scrollTo(0, 0); };
@@ -712,7 +752,7 @@
   drawWalks(); show(at && $(at.tab) ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
   keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'here') loadHere(); if (!document.hidden) loadAv(); if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'here') loadHere(); if (!document.hidden && tab === 'gates') gatePics(); if (!document.hidden) loadAv(); if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
   // ---------- updates ----------
   // Asks the web which version is newest. Never reloads by itself, so nothing half-typed is lost.
   var checked = 0;
