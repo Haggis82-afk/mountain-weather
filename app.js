@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 20;
+  var VERSION = 21;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -388,8 +388,8 @@
       }, function () { return { t: r.t, limit: lim, days: rough }; });
     }).then(function (res) {
       if (res.limit !== limit) return;
-      wk = res; put('best5', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); drawWk();
-    }).catch(function () { if (mode !== 'walk') return; if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); drawWk(true); });
+      wk = res; put('best5', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); freshWk();
+    }).catch(function () { if (mode !== 'walk') return; if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); freshWk(true); });
   }
   // A small map of where is better and worse. Every Munro colours the ground nearest to it, out to about 22 km,
   // with its area's rating, so the map always agrees with the list below it.
@@ -472,15 +472,19 @@
     });
     $('pins').setAttribute('transform', 'translate(' + b.x + ' ' + b.y + ') scale(' + b.u + ')'); $('pins').innerHTML = s + names + pins; svg.hits = hit;
   }
+  // New figures that arrive while fingers are on the map wait until they lift, or the map would be swapped out mid-pinch.
+  var held = false, waiting = null;
+  function freshWk(failed) { if (held) waiting = { failed: failed }; else drawWk(failed); }
+  ['touchend', 'touchcancel'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.touches.length || !held) return; held = false; var w = waiting; waiting = null; if (w) setTimeout(function () { if (tab === 'wk') freshWk(w.failed); }, 400); }); });
   function bindMap(failed) {
     var svg = mapSvg(), down = {}, moved = false, queued = false, later = function () { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; paintPins(); }); } };
     var pts = function () { return Object.keys(down).map(function (k) { return down[k]; }); };
     paintPins();
     $('zin').onclick = function () { zoomTo(mv.z * 2); }; $('zout').onclick = function () { zoomTo(mv.z / 2); }; $('zall').onclick = function () { zoomTo(1); };
-    svg.addEventListener('touchstart', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    svg.addEventListener('touchstart', function (e) { held = true; if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
     svg.addEventListener('touchmove', function (e) { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
     svg.addEventListener('dragstart', function (e) { e.preventDefault(); });
-    svg.onpointerdown = function (e) { if (e.button) return; if (!pts().length) moved = false; down[e.pointerId] = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; };
+    svg.onpointerdown = function (e) { if (e.button) return; if (e.isPrimary) down = {}; if (!pts().length) moved = false; down[e.pointerId] = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; };
     svg.onpointermove = function (e) {
       var p = down[e.pointerId]; if (!p) return; var all = pts(), b = mapBox();
       if (all.length === 1) {
@@ -547,7 +551,7 @@
       rough.forEach(function (d) { sortRise(d).best.slice(0, 4).forEach(function (o) { if (want.indexOf(o.id) < 0 && !r.exact[o.id]) want.push(o.id); }); });
       if (!want.length) return { t: r.t, days: rough };
       return api(want.map(function (id) { return byId[id]; }), 7, false).then(function (x) { [].concat(x).forEach(function (rec, k) { r.exact[want[k]] = rec; }); return { t: r.t, days: rateRise(r.recs, r.exact) }; }, function () { return { t: r.t, days: rough }; });
-    }).then(function (res) { rise = res; put('rise2', rise); if (tab === 'wk' && mode === 'rise') { banner(''); drawRise(); } })
+    }).then(function (res) { rise = res; put('rise2', rise); if (tab === 'wk' && mode === 'rise') { banner(''); freshWk(); } })
       .catch(function () { if (tab !== 'wk' || mode !== 'rise') return; if (rise) banner(offline() + ' Showing the list saved ' + ago(rise.t) + '.'); drawRise(true); });
   }
   function drawRise(failed) {
@@ -622,7 +626,7 @@
         if (r.status === 404) return {}; if (!r.ok) throw new Error('avalanche ' + r.status); return r.json().then(function (j) { return Aval.read(j, q); });
       }).finally(function () { clearTimeout(timer); });
     })).then(function (r) { av = { t: Date.now(), days: {} }; dates.forEach(function (q, i) { av.days[q] = r[i]; }); put('av', av); avFail = false; }, function () { avFail = true; })
-      .then(function () { avBusy = null; if (tab === 'hill' && data) draw(); if (tab === 'av') drawAv(); if (tab === 'wk' && (mode === 'rise' ? rise : wk)) drawWk(); });
+      .then(function () { avBusy = null; if (tab === 'hill' && data) draw(); if (tab === 'av') drawAv(); if (tab === 'wk' && (mode === 'rise' ? rise : wk)) freshWk(); });
   }
   var sais = function (a, words) { return '<a href="https://www.sais.gov.uk/' + a.slug + '/" target="_blank" rel="noopener">' + words + '</a>'; };
   var avRec = function (area, date) { return av && av.days[date] && av.days[date][area.n] || null; };
