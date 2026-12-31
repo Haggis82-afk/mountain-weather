@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 23;
+  var VERSION = 24;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -225,13 +225,16 @@
     var tops = []; for (var z = Math.ceil((here.m + 50) / 100) * 100; z <= 1300; z += 100) tops.push(z);
     el.innerHTML = title + '<p class="note">' + here.lat.toFixed(3) + ', ' + here.lon.toFixed(3) + ', about ' + here.m + ' m up. ' + (here.acc > 1500 ? 'This position could be out by ' + Math.round(here.acc / 1000) + ' km. ' : '') + 'Forecast fetched ' + ago(here.t) + '.' + (msg === undefined ? ' Checking where you are now…' : '') + '</p>' +
       '<div class="seg" role="group" aria-label="How far ahead">' + [3, 6, 12, 24].map(function (n) { return '<button data-n="' + n + '" class="' + (n === hereN ? 'on' : '') + '" aria-pressed="' + (n === hereN) + '">' + n + ' hours</button>'; }).join('') + '</div>' +
+      (tops.length ? '<div class="seg" role="group" aria-label="Height">' + [[0, 'Ground level, ' + here.m + ' m'], [1, 'Higher up']].map(function (q) { var on = !q[0] === !hereTop; return '<button data-up="' + q[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + q[1] + '</button>'; }).join('') + '</div>' : '') +
+      (hereTop ? '<div class="limit"><label for="htop">Height</label><select id="htop">' + tops.map(function (z) { return '<option value="' + z + '"' + (z === hereTop ? ' selected' : '') + '>' + z + ' m</option>'; }).join('') + '</select></div>' : '') +
       '<div class="window ' + ['sg', 'sa', 'so', 'sr2'][worst] + '"><b>' + lead + '</b>Wind up to ' + Math.round(W) + ' mph, gusts ' + Math.round(g) + '. Feels as cold as ' + deg(Math.min.apply(null, hs.map(function (x) { return x.feels; }))) + '.' + (wet.length ? ' About ' + total.toFixed(1) + ' mm in all.' : '') + '</div>' +
-      '<div class="limit"><label for="htop">Show the weather at</label><select id="htop"><option value="0">my height, ' + here.m + ' m</option>' + tops.map(function (z) { return '<option value="' + z + '"' + (z === hereTop ? ' selected' : '') + '>' + z + ' m, higher up</option>'; }).join('') + '</select></div>' +
       '<div class="scroll"><table><thead><tr><th>Time</th><th>Weather</th><th>Rain<br>mm</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th></tr></thead><tbody>' +
       hs.map(function (x) { return '<tr class="' + (x.light ? '' : 'dark') + '"><td>' + hh(x.time) + '</td><td>' + x.word + '</td><td class="' + level(x.rain, .099, 1) + '">' + (x.wet ? x.rain.toFixed(1) : 'Dry') + '</td><td class="' + windLevel(x.W, x.gust) + '">' + compass(x.D) + ' ' + Math.round(x.W) + ', ' + Math.round(x.gust) + '</td><td>' + deg(x.T) + '</td><td>' + deg(x.feels) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '<p><button id="hagain">Update for where I am now</button></p><p class="note">Colours use your ' + limit + ' mph wind limit. Your position goes to the forecast service to get this, and the last one is kept on this device.</p>';
     el.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { hereN = +b.dataset.n; put('hereN', hereN); drawHere(''); }; });
-    $('htop').onchange = function () { hereTop = +this.value; drawHere(''); };
+    if ($('htop')) $('htop').onchange = function () { hereTop = +this.value; drawHere(''); };
+    // Higher up starts about 300 m above him, or the highest there is.
+    el.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { hereTop = b.dataset.up === '0' ? 0 : hereTop || tops.filter(function (z) { return z >= here.m + 300; })[0] || tops[tops.length - 1]; drawHere(''); }; });
     $('hagain').onclick = loadHere;
   }
   // ---------- how was it ----------

@@ -1,6 +1,6 @@
 // Keeps the app and the last forecasts on the phone so it opens with no signal.
 // For every release, raise this number and VERSION in app.js together (test.js checks they match).
-var APP = 'app-v23';
+var APP = 'app-v24';
 var FILES = ['./', 'index.html', 'style.css', 'hills.js', 'map.js', 'calc.js', 'avalanche.js', 'gates.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(APP).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== APP; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
