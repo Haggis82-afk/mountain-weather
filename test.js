@@ -36,5 +36,13 @@ let was=2; for(let W=5;W<90;W+=1){const s=C.dayOut(on(fine,1000).map(h=>Object.a
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
 a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);
+// avalanches
+const A=require('./avalanche.js'),inA=(la,lo)=>{const f=A.find(la,lo);return f.inside?f.area.n:0};
+a.equal(inA(56.7966,-5.0039),3,'Ben Nevis is in Lochaber'); a.equal(inA(57.0704,-3.6699),2); a.equal(inA(56.9601,-3.2447),5,'Lochnagar'); a.equal(inA(56.4538,-3.9916),0,'Ben Chonzie has no forecast'); a(A.find(56.4538,-3.9916).km>20);
+const bul=(date,r)=>({bulletins:[{validTime:{startTime:'x',endTime:date+'T18:00:00'},regions:[{regionID:'GB-SCT-3'}],dangerRatings:r,avalancheProblems:[{problemType:'wind_slab',aspects:['NW','N','NE'],elevation:{lowerBound:'700'}}]}]});
+const RR=[{mainValue:'moderate',aspects:['N','NE'],elevation:{lowerBound:'700',upperBound:'1000'}},{mainValue:'considerable',aspects:['N'],elevation:{lowerBound:'1000',upperBound:'1300'}},{mainValue:'low'}];
+const av=A.read(bul('2027-01-01',RR),'2027-01-01')[3]; a.equal(av.l,3); a.equal(A.LEVELS[av.l],'Considerable'); a.deepEqual(A.rose(av,1345),[3,2,1,1,1,1,1,1]); a.deepEqual(A.rose(av,950),[2,2,1,1,1,1,1,1]);
+a.equal(A.where(av.p[0]),'slopes facing north-west round to north-east above 700 m'); a.equal(A.facing([0,1]),'slopes facing north and north-east'); a.equal(A.facing([0,4]),'slopes facing north, and south'); a.equal(A.facing([0,1,2,3,4,5,6,7]),'all slopes');
+a.deepEqual(A.read(bul('2026-12-31',RR),'2027-01-01'),{},'a forecast for another day is never used'); a.deepEqual(A.read({},'2027-01-01'),{}); a.equal(A.read(bul('2027-01-01',[{mainValue:'no_rating'}]),'2027-01-01')[3].l,0);
 const rd=f=>require('fs').readFileSync(__dirname+'/'+f,'utf8'); a.equal(rd('sw.js').match(/app-v(\d+)/)[1],rd('app.js').match(/VERSION = (\d+)/)[1],'version numbers must match');
 console.log('all passed');

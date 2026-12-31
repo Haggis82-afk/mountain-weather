@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 19;
+  var VERSION = 20;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -164,7 +164,7 @@
       win = '<div class="window ' + SOLID[today] + '"><b>' + (today === 'Late' ? 'Not much daylight left' : today === 'Iffy' ? (over ? 'Over your wind limit' : 'Could be okay') : !isBad(today) ? 'Go ' + span : Math.min.apply(null, a.map(function (y) { return y.W; })) > limit ? 'Too windy on top' : w.kind === 'none' ? 'Bad day for this hill' : 'Only a short spell') + '</b>' +
         (today === 'Late' || w.kind === 'none' ? 'The least bad spell is ' + span + '. ' : today === 'Iffy' && w.kind === 'near' ? 'The best of it is ' + span + (over ? ', if you are happy with more wind. ' : '. ') : w.kind === 'near' ? 'Windy, and close to your limit. ' : (today === 'Iffy' || isBad(today) ? 'The best of it is ' + span + ': ' : '') + (w.kind === 'clear' ? 'Dry, with a fair chance of a clear top. ' : 'Dry, but the top may be in cloud. ')) + detail + '</div>';
     } else win = '<div class="window sn"><b>No daylight left today</b></div>';
-    var cl = level; el.classList.toggle('isfar', far(d.date)); win = win.replace(/<\/div>$/, rough(d.date) + '</div>');
+    var cl = level; el.classList.toggle('isfar', far(d.date)); win = win.replace(/<\/div>$/, avWarn(hill, d.date) + rough(d.date) + '</div>') + (avOff() ? '' : avHill(hill, d.date, 'Avalanche hazard'));
     el.innerHTML = head + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === day, word(q)); }).join('') + '</div>' + cut(x) + '<p>At ' + hh(x.time) + ': ' + cloudWords(x).replace(/^./, function (c) { return c.toLowerCase(); }) + ' Clear summit chance ' + x.clear + '%. Cloud inversion ' + Calc.invLabel(x.inv.score).toLowerCase() + '.</p>' + win +
       '<div class="limit"><label for="lim">Most summit wind I\'d walk in</label><select id="lim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Hour by hour at the summit</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th><th>Rain or snow<br>mm</th><th>Clear<br>top</th></tr></thead><tbody>' +
@@ -566,7 +566,7 @@
       '<div class="window ' + SOLID[r0] + '"><b>' + (isBad(r0) ? 'Poor sunrise' : short(top.id)) + '</b>' + (isBad(r0) ? 'Nowhere looks good on ' + dayName + '. The least bad is ' + short(top.id) + '. ' : (r0 === 'Iffy' ? 'Could be okay on ' : 'Best sunrise on ') + dayName + '. ') + times(top) + '.' + rough(d.date) + '</div>' +
       miniMap(function (h) { return by[h.id] && by[h.id].s; }, S.best.slice(0, 3).map(function (o) { return o.id; }), info) +
       '<div class="limit"><label for="rlim">Most summit wind I\'d walk in</label><select id="rlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
-      '<h2>Best Munro in each area</h2><ul class="places">' + S.best.slice(0, 8).map(function (o, i) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + (i + 1) + '. ' + link(o.id) + '</h3><span>' + l + '</span></div><p>' + byId[o.id].m + ' m, ' + byId[o.id].area + '</p><p><b>' + times(o) + '</b>. ' + o.sky + '.</p>' + invs(o) + facts(o) + full(o) + '</li>'; }).join('') + '</ul>' +
+      '<h2>Best Munro in each area</h2><ul class="places">' + S.best.slice(0, 8).map(function (o, i) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + (i + 1) + '. ' + link(o.id) + '</h3><span>' + l + '</span></div><p>' + byId[o.id].m + ' m, ' + byId[o.id].area + '</p><p><b>' + times(o) + '</b>. ' + o.sky + '.</p>' + avLine(o.id, d.date) + invs(o) + facts(o) + full(o) + '</li>'; }).join('') + '</ul>' +
       '<button id="rall" aria-expanded="' + riseAll + '">' + (riseAll ? 'Hide the full list' : 'Rating for every Munro') + '</button>' +
       (riseAll ? '<div class="scroll"><table class="every"><thead><tr><th>Munro</th><th>Sunrise</th><th>Sunset</th><th>Inversion</th><th>Rating</th></tr></thead><tbody>' + S.all.map(function (o) { var l = Calc.outLabel(o.s); return '<tr><td>' + link(o.id) + '</td><td>' + o.up + '</td><td>' + o.down + '</td><td>' + (o.inv >= .15 ? Calc.invLabel(o.inv) : '') + '</td><td class="' + SOLID[l] + '">' + l + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
       '<p class="note">Checked ' + ago(rise.t) + '.' + '</p>';
@@ -584,7 +584,7 @@
     var name = function (d) { return new Date(d.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }); }, short = function (id) { return byId[id].name.replace(/ \(.*\)$/, ''); };
     var at = wkDay < 0 || wkDay >= days.length ? 0 : wkDay, d = days[at], best = d.areas[0];
     var facts = function (o) { return '<p>Best from ' + hh(o.from) + ' to ' + hourAfter(o.to) + '</p>' + strip([[Math.round(o.W) + ' mph', 'gusts ' + Math.round(o.gust), windLevel(o.W, o.gust)], o.rain < .3 ? ['Dry', o.rain < .05 ? 'all through' : 'or nearly', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1.5 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
-    var row = function (o, head, sub) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + head + '</h3><span>' + l + '<small>for a ' + wk.limit + ' mph limit</small></span></div><p>' + sub + '</p>' + invLine(o) + facts(o) + '<button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + short(o.id) + '</button></li>'; };
+    var row = function (o, head, sub) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + head + '</h3><span>' + l + '<small>for a ' + wk.limit + ' mph limit</small></span></div><p>' + sub + '</p>' + avLine(o.id, d.date) + invLine(o) + facts(o) + '<button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + short(o.id) + '</button></li>'; };
     var route = function (id, m) { return '<a href="' + byId[id].url + '" target="_blank" rel="noopener">' + short(id) + '</a>' + (m ? ' ' + byId[id].m + '\u00a0m' : ''); };
     var mine = [hill.id].concat(saved.filter(function (i) { return i !== hill.id; })).filter(function (i) { return d.mine[i]; });
     // The best any area manages that day, shown on each day's tab.
@@ -600,35 +600,115 @@
       '<div class="limit"><label for="wlim">Most summit wind I\'d walk in</label><select id="wlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Areas, best first</h2><ul class="places">' + d.areas.slice(0, 8).map(function (a, i) { return row(a.top[0], (i + 1) + '. ' + a.name, a.top.map(function (o) { return route(o.id, true); }).join(', ')); }).join('') + '</ul>' +
       (!mine.length ? '' : '<h2>' + (mine.length > 1 ? 'Your hills' : 'Your hill') + ' that day</h2><ul class="places">' + mine.map(function (i) { return row(Object.assign({}, d.mine[i], { id: i }), route(i), byId[i].area); }).join('') + '</ul>') +
-      '<p class="note">Covers every Munro and nothing smaller. Times and figures are for the first one named in each area. Hill names open the route on Walkhighlands. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + '</p>';
+      '<p class="note">Covers every Munro and nothing smaller. Times and figures are for the first one named in each area. Hill names open the route on Walkhighlands. Ratings are for the weather only. Avalanche hazard shows where there is a forecast, and no line does not mean no risk. Checked ' + ago(wk.t) + (wk.limit === limit ? '' : ', using a ' + wk.limit + ' mph wind limit') + '.' + '</p>';
     el.querySelectorAll('.days button').forEach(function (b) { b.onclick = function () { wkDay = +b.dataset.i; drawWk(failed); }; });
     bindModes(); bindMap(failed);
     el.querySelectorAll('.places button, .spot button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, d.date, b.dataset.t); }; });
     $('wlim').onchange = function () { limit = +this.value; put('limit', limit); loadWk(); };
   }
 
+  // ---------- avalanches ----------
+  // One forecast per area per day, out at about 5pm for 6pm that night to 6pm the next. Kept by date, so an old one is never shown for a new day.
+  var av = get('av', null), avBusy = null, avFail = false, avDay = null;
+  var addDays = function (date, n) { return new Date(Date.parse(date + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10); };
+  var dayName = function (date) { var t = now().slice(0, 10); return date === t ? 'today' : date === addDays(t, 1) ? 'tomorrow' : new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }); };
+  function loadAv() {
+    var t = now().slice(0, 10), dates = [t, addDays(t, 1)], had = av ? av.days : {};
+    var full = av && Aval.AREAS.every(function (a) { return dates.every(function (q) { return had[q] && had[q][a.n]; }); });
+    if (avBusy || av && Date.now() - av.t < (full ? 60 : 10) * 60000 && had[t]) return;
+    avBusy = Promise.all(dates.map(function (q) {
+      var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 20000);
+      return fetch('https://static.avalanche.report/eaws_bulletins/' + q + '/' + q + '-GB.json', { cache: 'no-cache', signal: stop.signal }).then(function (r) {
+        if (r.status === 404) return {}; if (!r.ok) throw new Error('avalanche ' + r.status); return r.json().then(function (j) { return Aval.read(j, q); });
+      }).finally(function () { clearTimeout(timer); });
+    })).then(function (r) { av = { t: Date.now(), days: {} }; dates.forEach(function (q, i) { av.days[q] = r[i]; }); put('av', av); avFail = false; }, function () { avFail = true; })
+      .then(function () { avBusy = null; if (tab === 'hill' && data) draw(); if (tab === 'av') drawAv(); if (tab === 'wk' && (mode === 'rise' ? rise : wk)) drawWk(); });
+  }
+  var sais = function (a, words) { return '<a href="https://www.sais.gov.uk/' + a.slug + '/" target="_blank" rel="noopener">' + words + '</a>'; };
+  var avRec = function (area, date) { return av && av.days[date] && av.days[date][area.n] || null; };
+  var until = function (rec) { var d = rec.to.slice(0, 10), h = +rec.to.slice(11, 13); return (now() > rec.to ? 'Ran out at ' : 'Lasts until ') + (h % 12 || 12) + (h < 12 ? 'am ' : 'pm ') + dayName(d) + '.'; };
+  // Eight slices, north at the top, coloured by the hazard on slopes facing that way.
+  function roseSvg(v, m) {
+    var pt = function (deg, r) { return (50 + r * Math.sin(deg * Math.PI / 180)).toFixed(1) + ' ' + (50 - r * Math.cos(deg * Math.PI / 180)).toFixed(1); };
+    return '<figure class="rose"><svg viewBox="0 0 100 100" role="img" aria-label="' + Aval.ASP.map(function (a, i) { return a + ' ' + Aval.LEVELS[v[i]].toLowerCase(); }).join(', ') + '">' +
+      v.map(function (l, i) { return '<path class="v' + l + '" d="M50 50L' + pt(i * 45 - 22.5, 36) + 'A36 36 0 0 1 ' + pt(i * 45 + 22.5, 36) + 'Z"/>'; }).join('') + '<text x="50" y="11">N</text><text x="93" y="54">E</text><text x="50" y="98">S</text><text x="7" y="54">W</text></svg><figcaption>' + (m ? 'Slopes up to ' + m + '\u00a0m, by the way they face' : 'By the way the slope faces') + '</figcaption></figure>';
+  }
+  function avBody(rec, area, m) {
+    return '<div class="avb"><div><p>' + Aval.MEANS[rec.l] + '</p>' + (rec.p.length ? '<ul>' + rec.p.map(function (x) { return '<li><b>' + Aval.problem(x) + '</b>: ' + Aval.where(x) + '</li>'; }).join('') + '</ul>' : '') +
+      '<p>' + until(rec) + ' ' + sais(area, 'Full ' + area.name + ' report') + '</p></div>' + roseSvg(Aval.rose(rec, m || 9999), m) + '</div>';
+  }
+  // Out of season the service stops for the summer. Say so once, and leave the hill screens alone.
+  var avOff = function () { var m = +now().slice(5, 7); return av && m >= 5 && m <= 11 && Object.keys(av.days).every(function (q) { return !Object.keys(av.days[q]).length; }); };
+  // Everything known about one hill on one day. title is what goes in the coloured bar.
+  function avHill(h, date, title) {
+    var f = Aval.find(h.lat, h.lon), a = f.area, rec = avRec(a, date), t = now().slice(0, 10), box = function (l, right, body) { return '<div class="avh"><div class="head v' + l + '"><h3>' + title + '</h3><span>' + right + '</span></div>' + body + '</div>'; };
+    var why = !av ? (avFail ? "Can't get the avalanche forecast. Check " + sais(a, 'the ' + a.name + ' report') + ' yourself before you go.' : 'Getting the avalanche forecast…')
+      : date > addDays(t, 1) ? 'The forecast for ' + dayName(date) + ' comes out at about 5pm the day before.'
+      : date > t ? 'The forecast for tomorrow comes out at about 5pm today.' : 'No forecast has been issued for ' + dayName(date) + '.';
+    if (!f.inside) {
+      return box(0, 'No forecast', '<p>No avalanche forecast covers this hill, so judge the snow for yourself. The nearest area is ' + a.name + ', ' + (f.km < 1 ? 'less than 1' : Math.round(f.km)) + ' km away' + (rec ? ', where the hazard is <b>' + Aval.LEVELS[rec.l].toLowerCase() + '</b>. It could be better or worse here.' : '.') + ' ' + (rec ? '' : why + ' ') + sais(a, a.name + ' report') + '</p>');
+    }
+    if (rec) return box(rec.l, Aval.LEVELS[rec.l], avBody(rec, a, h.m));
+    var last = [addDays(t, 1), t].filter(function (q) { return q < date && avRec(a, q); })[0];
+    return box(0, 'Not out yet'.replace(/.*/, function (s) { return !av ? (avFail ? 'Not available' : 'Checking') : date > t ? s : 'No forecast'; }), '<p>' + why + (last ? ' For ' + dayName(last) + ' it is <b>' + Aval.LEVELS[avRec(a, last).l].toLowerCase() + '</b>.' : '') + (!av && avFail ? '' : ' ' + sais(a, a.name + ' report')) + '</p>');
+  }
+  // One line for the lists, only where a forecast covers the hill and that day.
+  function avLine(id, date) {
+    var h = byId[id], f = Aval.find(h.lat, h.lon), rec = f.inside && avRec(f.area, date);
+    return rec && rec.l ? '<p class="avl"><i class="v' + rec.l + '"></i><b>' + Aval.LEVELS[rec.l] + ' avalanche hazard</b>, ' + f.area.name + '</p>' : '';
+  }
+  // A plain warning inside the big coloured verdict, so a good weather day is never read as a safe one.
+  function avWarn(h, date) {
+    var f = Aval.find(h.lat, h.lon), rec = f.inside && avRec(f.area, date);
+    return rec && rec.l >= 2 ? '<p class="rough">That is only the weather. Avalanche hazard is ' + Aval.LEVELS[rec.l].toLowerCase() + '.</p>' : '';
+  }
+  function avMap(date) {
+    var X = function (p) { return ((p[0] - COAST.west) * COAST.kx).toFixed(1) + ' ' + ((COAST.north - p[1]) * COAST.ky).toFixed(1); };
+    var AT = { 2: [676, 455, 'start'], 3: [420, 612, 'end'], 4: [385, 668, 'end'], 5: [765, 545, 'start'], 6: [466, 505, 'end'], 7: [470, 340, 'start'] };
+    return '<svg class="avmap" viewBox="200 215 760 510" role="img" aria-label="Map of the six avalanche forecast areas"><path class="land" d="' + COAST.d + '"/>' + Aval.AREAS.map(function (a) {
+      var rec = avRec(a, date); return '<path class="edge v' + (rec ? rec.l : 0) + '" d="' + a.rings.map(function (r) { return 'M' + r.map(X).join('L') + 'Z'; }).join('') + '"/>';
+    }).join('') + Aval.AREAS.map(function (a) { var q = AT[a.n], rec = avRec(a, date); return '<text x="' + q[0] + '" y="' + q[1] + '" text-anchor="' + q[2] + '">' + a.name.replace('Northern', 'N').replace('Southern', 'S') + '<tspan x="' + q[0] + '" dy="25">' + (rec ? Aval.LEVELS[rec.l] : 'No forecast') + '</tspan></text>'; }).join('') +
+      own().map(function (h) { var q = X([h.lon, h.lat]).split(' '); return '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="7"/>'; }).join('') + '</svg>';
+  }
+  function drawAv() {
+    var el = $('av'), t = now().slice(0, 10), next = addDays(t, 1), has = function (q) { return av && av.days[q] && Object.keys(av.days[q]).length > 0; };
+    if (avDay !== t && avDay !== next) avDay = null;
+    var date = avDay || (has(next) && (now().slice(11) >= '16:00' || !has(t)) ? next : t), short = function (h) { return h.name.replace(/ \(.*\)$/, ''); };
+    var head = '<h1>Avalanche hazard</h1><div class="seg avd" role="group" aria-label="Day">' + [t, next].map(function (q) { return '<button data-d="' + q + '" class="' + (q === date ? 'on' : '') + '" aria-pressed="' + (q === date) + '">' + (q === t ? 'Today' : 'Tomorrow') + ', ' + new Date(q + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + '</button>'; }).join('') + '</div>';
+    var body = !has(date) ? '<p>' + (!av ? (avFail ? "Can't get the avalanche forecasts. Check your connection and try again." : 'Getting the avalanche forecasts…') : avOff() ? 'The avalanche service has stopped for the summer. Forecasts start again in December.' : date === next ? 'Tomorrow\u2019s forecasts come out at about 5pm today.' : 'No avalanche forecasts have been issued for today.') + ' <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS website</a></p>' + (avFail ? '<button id="avagain">Try again</button>' : '') : avMap(date) + '<div class="key avk">' + [1, 2, 3, 4, 5].map(function (l) { return '<span><i class="v' + l + '"></i>' + Aval.LEVELS[l] + '</span>'; }).join('') + '</div>';
+    if (av && !avOff()) {
+      body += '<h2>Your hills</h2>' + own().map(function (h) { return '<div class="avrow">' + avHill(h, date, short(h) + ', ' + h.m + ' m') + '<button data-id="' + h.id + '">Weather for ' + short(h) + '</button></div>'; }).join('') + '<p class="note">These are the hill you looked at last and the ones you have saved. To add one, find it on the Hill screen and press Save this hill.</p>';
+      if (has(date)) body += '<h2>All six areas</h2>' + Aval.AREAS.map(function (a) { return { a: a, r: avRec(a, date) }; }).sort(function (x, y) { return (y.r ? y.r.l : -1) - (x.r ? x.r.l : -1); }).map(function (q) { return '<div class="avrow"><div class="head v' + (q.r ? q.r.l : 0) + '"><h3>' + q.a.name + '</h3><span>' + (q.r ? Aval.LEVELS[q.r.l] : 'No forecast') + '</span></div>' + (q.r ? avBody(q.r, q.a) : '<p>' + sais(q.a, q.a.name + ' report') + '</p>') + '</div>'; }).join('');
+    }
+    el.innerHTML = head + body + '<p class="note">Forecasts by the <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">Scottish Avalanche Information Service</a>, through <a href="https://avalanche.report/" target="_blank" rel="noopener">avalanche.report</a>. They cover six areas, not every Munro. Read the full report before you go: it says more than this page.' + (av ? ' Checked ' + ago(av.t) + '.' : '') + '</p>';
+    if (avFail && av) banner("Can't check for a newer avalanche forecast. Showing the one saved " + ago(av.t) + '.'); else if (tab === 'av') banner('');
+    el.querySelectorAll('.avd button').forEach(function (b) { b.onclick = function () { avDay = b.dataset.d; drawAv(); }; });
+    el.querySelectorAll('.avrow button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, date); }; });
+    if ($('avagain')) $('avagain').onclick = function () { this.textContent = 'Trying…'; loadAv(); };
+  }
+
   // ---------- start ----------
   function show(t) {
-    tab = t; banner(''); ['hill', 'here', 'wk', 'inv'].forEach(function (x) { $(x).hidden = x !== t; });
+    tab = t; banner(''); ['hill', 'here', 'wk', 'inv', 'av'].forEach(function (x) { $(x).hidden = x !== t; });
     document.querySelectorAll('nav button').forEach(function (b) { b.className = b.dataset.tab === t ? 'on' : ''; });
-    if (t === 'inv') loadInv(); if (t === 'here') loadHere(); if (t === 'wk') loadWk();
+    if (t === 'inv') loadInv(); if (t === 'here') loadHere(); if (t === 'wk') loadWk(); if (t === 'av') drawAv(); loadAv();
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); if (b.dataset.tab === 'hill') refresh(); }; });
   $('gohere').onclick = function () { show('here'); scrollTo(0, 0); };
   function keepSaved() { saved.reduce(function (p, id) { return p.then(function () { return load(byId[id], 3600000).catch(function () {}); }); }, Promise.resolve()); }
   // A refresh comes back to the same screen, day and place on the page. Opening the app afresh starts on Hill.
   window.addEventListener('pagehide', function () {
-    try { sessionStorage.setItem('at', JSON.stringify({ tab: tab, day: day, sel: sel, mode: mode, riseDay: riseDay, mv: mv, wkDay: wkDay, invDay: invDay, y: window.scrollY })); } catch (e) {}
+    try { sessionStorage.setItem('at', JSON.stringify({ tab: tab, day: day, sel: sel, mode: mode, riseDay: riseDay, mv: mv, wkDay: wkDay, invDay: invDay, avDay: avDay, y: window.scrollY })); } catch (e) {}
   });
   var at = null; try { at = JSON.parse(sessionStorage.getItem('at')); } catch (e) {}
-  if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; mv = at.mv || mv; mode = at.mode || mode; riseDay = at.riseDay || 0; invDay = at.invDay; }
+  if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; mv = at.mv || mv; mode = at.mode || mode; riseDay = at.riseDay || 0; invDay = at.invDay; avDay = at.avDay || null; }
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   ['wk', 'best', 'best2', 'best3', 'rise', 'inv'].forEach(function (k) { localStorage.removeItem(k); }); // from older versions
   Object.keys(localStorage).forEach(function (k) { if (k.indexOf('map:') === 0) localStorage.removeItem(k); });
   drawWalks(); show(at && $(at.tab) ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
   keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'here') loadHere(); if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && tab === 'here') loadHere(); if (!document.hidden) loadAv(); if (!document.hidden && tab === 'hill') { refresh(); keepSaved(); } });
   // ---------- updates ----------
   // Asks the web which version is newest. Never reloads by itself, so nothing half-typed is lost.
   var checked = 0;

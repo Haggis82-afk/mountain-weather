@@ -67,10 +67,17 @@ td button{border:0;background:none;padding:0;min-height:36px;font-weight:inherit
 .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:8px 0 6px;max-width:560px}.facts span{font-size:14px;line-height:1.25;padding:7px 4px 6px 9px}.facts b{display:block;font-size:20px;line-height:1.2;white-space:nowrap}
 .places .row button{border:0;padding:0;background:none;color:var(--water);text-decoration:underline;text-underline-offset:3px;text-align:left}
 
+/* avalanches: the colours every avalanche service uses */
+.v0{background:#dfe3d8;fill:#dfe3d8}.v1{background:#ccff66;fill:#ccff66}.v2{background:#ffff00;fill:#ffff00}.v3{background:#ff9900;fill:#ff9900}.v4{background:#e60000;fill:#e60000}.v5{background:#5c0008;fill:#5c0008}.head.v4,.head.v5{color:#fff}
+.avh{margin:0 0 16px}.avrow{margin:0 0 28px}.avrow .avh{margin:0}.avd{margin:14px 0}.avb{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}.avb p:first-child{margin-top:0}.avb ul{margin:6px 0;padding-left:18px}.avb>div{flex:1;min-width:0}
+.rose{margin:0;flex:none;width:112px;text-align:center}.rose svg{display:block;width:100%}.rose path{stroke:var(--ink);stroke-width:1}.rose text{font:700 12px var(--sign);text-anchor:middle;fill:var(--ink)}.rose figcaption{font-size:13px;line-height:1.25;color:var(--soft)}
+.avmap{display:block;width:calc(100% + 32px);margin:0 -16px 6px;background:#cfe3ef;max-height:560px}.avmap .land{fill:var(--low);stroke:#8fa08a}.avmap .edge{stroke:var(--ink);stroke-width:1.5}.avmap text{font:700 25px var(--sign);fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}.avmap tspan{font-weight:400;font-size:23px}.avmap circle{fill:var(--cover);stroke:#fff;stroke-width:2}
+.avk{margin:-6px -16px 0}.avk i{border:1px solid var(--ink)}.avl i{display:inline-block;width:15px;height:15px;margin-right:7px;vertical-align:-2px;border:1px solid var(--ink)}.avrow>button{border:0;padding:0;background:none;color:var(--water);text-decoration:underline;text-underline-offset:3px;text-align:left}
+
 /* rows of joined buttons, and tick boxes */
 .seg{display:flex}.seg button{border-radius:0;margin-left:-1.5px;padding:4px 11px}.tick{min-height:42px;display:flex;align-items:center;gap:8px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--cover)}
 
 /* walks */
 #walks{scroll-margin-top:60px}.form{background:var(--low);margin:0 -16px;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.form label{display:grid;gap:4px}.form label.tick{display:flex}.form .wide{grid-column:1/-1}.form select,.form textarea{width:100%;padding:8px;background:var(--sheet);border:1.5px solid var(--ink);border-radius:3px}.form p{margin:0}
 .walk{padding:14px 0;border-top:1px solid var(--rule)}.walk p{margin:3px 0}.walk .tag{display:inline-flex;font-size:16px;margin:6px 18px 0 0}.walk button{border:0;padding:0;background:none;color:var(--water);text-decoration:underline;text-underline-offset:3px}
-@media(max-width:560px){header strong{display:none}nav{width:100%;justify-content:space-between;gap:8px}h1{font-size:30px}th,td{padding:0 6px}}
+@media(max-width:560px){header strong{display:none}nav{width:100%;justify-content:space-between;gap:4px;font-size:clamp(13px,4.4vw,17px);white-space:nowrap}h1{font-size:30px}th,td{padding:0 6px}}
