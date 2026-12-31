@@ -58,6 +58,13 @@ var Aval = (function () {
   function rose(rec, m) {
     return ASP.map(function (_, k) { return rec.r.reduce(function (t, x) { return x.a.indexOf(k) >= 0 && (x.lo === null || x.lo < m) ? Math.max(t, x.v) : t; }, 0); });
   }
+  // The hazard at one height on ground facing one of the eight ways, 0 where the forecast doesn't reach.
+  // Ground above the top band takes the top band.
+  function at(rec, m, way) {
+    var best = 0, from = -Infinity;
+    rec.r.forEach(function (x) { var lo = x.lo === null ? -9999 : x.lo; if (x.a.indexOf(way) < 0 || m < lo) return; if (lo > from) { from = lo; best = x.v; } else if (lo === from) best = Math.max(best, x.v); });
+    return best;
+  }
   function facing(a) {
     if (!a.length || a.length === 8) return 'all slopes';
     var has = function (k) { return a.indexOf((k + 8) % 8) >= 0; }, runs = [];
@@ -66,6 +73,6 @@ var Aval = (function () {
   }
   function where(x) { return facing(x.a) + (x.lo !== null && x.hi !== null ? ', ' + x.lo + ' to ' + x.hi + ' m' : x.lo !== null ? ' above ' + x.lo + ' m' : x.hi !== null ? ' below ' + x.hi + ' m' : ''); }
   function problem(x) { return PROBLEM[x.k] || String(x.k).replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }); }
-  return { AREAS: AREAS, ASP: ASP, LEVELS: LEVELS, MEANS: MEANS, find: find, read: read, rose: rose, facing: facing, where: where, problem: problem };
+  return { AREAS: AREAS, ASP: ASP, LEVELS: LEVELS, MEANS: MEANS, find: find, read: read, rose: rose, at: at, facing: facing, where: where, problem: problem };
 })();
 if (typeof module !== 'undefined') module.exports = Aval;

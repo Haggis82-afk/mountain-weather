@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 24;
+  var VERSION = 25;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -478,7 +478,7 @@
   // New figures that arrive while fingers are on the map wait until they lift, or the map would be swapped out mid-pinch.
   var held = false, waiting = null;
   function freshWk(failed) { if (held) waiting = { failed: failed }; else drawWk(failed); }
-  ['touchend', 'touchcancel'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.touches.length || !held) return; held = false; var w = waiting; waiting = null; if (w) setTimeout(function () { if (tab === 'wk') freshWk(w.failed); }, 400); }); });
+  ['touchend', 'touchcancel'].forEach(function (n) { window.addEventListener(n, function (e) { if (e.touches.length || !held) return; held = false; var w = waiting; waiting = null; if (w) setTimeout(function () { if (tab === 'wk') freshWk(w.failed); if (tab === 'av') drawAv(); }, 400); }); });
   function bindMap(failed) {
     var svg = mapSvg(), down = {}, moved = false, queued = false, later = function () { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; paintPins(); }); } };
     var pts = function () { return Object.keys(down).map(function (k) { return down[k]; }); };
@@ -521,7 +521,7 @@
     };
   }
   window.addEventListener('scroll', function () { lastScroll = Date.now(); }, { passive: true });
-  window.addEventListener('resize', function () { if (tab === 'wk') paintPins(); });
+  window.addEventListener('resize', function () { if (tab === 'wk') paintPins(); if (tab === 'av') AvMap.resize(); });
   // ---------- best sunrise ----------
   var mode = 'walk', rise = null, riseDay = 0, riseSpot = null, riseAll = false;
   var modes = function () { return '<h1 class="sr">Best areas</h1><div class="seg modes" role="group" aria-label="Best for">' + [['walk', 'Best walking'], ['rise', 'Best sunrise']].map(function (m) { return '<button data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '" aria-pressed="' + (m[0] === mode) + '">' + m[1] + '</button>'; }).join('') + '</div>'; };
@@ -629,7 +629,7 @@
         if (r.status === 404) return {}; if (!r.ok) throw new Error('avalanche ' + r.status); return r.json().then(function (j) { return Aval.read(j, q); });
       }).finally(function () { clearTimeout(timer); });
     })).then(function (r) { av = { t: Date.now(), days: {} }; dates.forEach(function (q, i) { av.days[q] = r[i]; }); put('av', av); avFail = false; }, function () { avFail = true; })
-      .then(function () { avBusy = null; if (tab === 'hill' && data) draw(); if (tab === 'av') drawAv(); if (tab === 'wk' && (mode === 'rise' ? rise : wk)) freshWk(); });
+      .then(function () { avBusy = null; if (tab === 'hill' && data) draw(); if (tab === 'av') { if (held) waiting = {}; else drawAv(); } if (tab === 'wk' && (mode === 'rise' ? rise : wk)) freshWk(); });
   }
   var sais = function (a, words) { return '<a href="https://www.sais.gov.uk/' + a.slug + '/" target="_blank" rel="noopener">' + words + '</a>'; };
   var avRec = function (area, date) { return av && av.days[date] && av.days[date][area.n] || null; };
@@ -682,12 +682,17 @@
     if (avDay !== t && avDay !== next) avDay = null;
     var date = avDay || (has(next) && (now().slice(11) >= '16:00' || !has(t)) ? next : t), short = function (h) { return h.name.replace(/ \(.*\)$/, ''); };
     var head = '<h1>Avalanche hazard</h1><div class="seg avd" role="group" aria-label="Day">' + [t, next].map(function (q) { return '<button data-d="' + q + '" class="' + (q === date ? 'on' : '') + '" aria-pressed="' + (q === date) + '">' + (q === t ? 'Today' : 'Tomorrow') + ', ' + new Date(q + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + '</button>'; }).join('') + '</div>';
-    var body = !has(date) ? '<p>' + (!av ? (avFail ? "Can't get the avalanche forecasts. Check your connection and try again." : 'Getting the avalanche forecasts…') : avOff() ? 'The avalanche service has stopped for the summer. Forecasts start again in December.' : date === next ? 'Tomorrow\u2019s forecasts come out at about 5pm today.' : 'No avalanche forecasts have been issued for today.') + ' <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS website</a></p>' + (avFail ? '<button id="avagain">Try again</button>' : '') : avMap(date) + '<div class="key avk">' + [1, 2, 3, 4, 5].map(function (l) { return '<span><i class="v' + l + '"></i>' + Aval.LEVELS[l] + '</span>'; }).join('') + '</div>';
+    var body = !has(date) ? '<p>' + (!av ? (avFail ? "Can't get the avalanche forecasts. Check your connection and try again." : 'Getting the avalanche forecasts…') : avOff() ? 'The avalanche service has stopped for the summer. Forecasts start again in December.' : date === next ? 'Tomorrow\u2019s forecasts come out at about 5pm today.' : 'No avalanche forecasts have been issued for today.') + ' <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">SAIS website</a></p>' + (avFail ? '<button id="avagain">Try again</button>' : '') : avMap(date) + '<div class="key avk">' + [1, 2, 3, 4, 5].map(function (l) { return '<span><i class="v' + l + '"></i>' + Aval.LEVELS[l] + '</span>'; }).join('') + '</div><p class="note">Zoom in to see the forecast on the ground, by height and which way it faces. Ground with no colour is below the forecast height or outside the six areas. It is a guide, not a check of each slope.</p>';
     if (av && !avOff()) {
       body += '<h2>Your hills</h2>' + own().map(function (h) { return '<div class="avrow">' + avHill(h, date, short(h) + ', ' + h.m + ' m') + '<button data-id="' + h.id + '">Weather for ' + short(h) + '</button></div>'; }).join('') + '<p class="note">These are the hill you looked at last and the ones you have saved. To add one, find it on the Hill screen and press Save this hill.</p>';
       if (has(date)) body += '<h2>All six areas</h2>' + Aval.AREAS.map(function (a) { return { a: a, r: avRec(a, date) }; }).sort(function (x, y) { return (y.r ? y.r.l : -1) - (x.r ? x.r.l : -1); }).map(function (q) { return '<div class="avrow"><div class="head v' + (q.r ? q.r.l : 0) + '"><h3>' + q.a.name + '</h3><span>' + (q.r ? Aval.LEVELS[q.r.l] : 'No forecast') + '</span></div>' + (q.r ? avBody(q.r, q.a) : '<p>' + sais(q.a, q.a.name + ' report') + '</p>') + '</div>'; }).join('');
     }
     el.innerHTML = head + body + '<p class="note">Forecasts by the <a href="https://www.sais.gov.uk/" target="_blank" rel="noopener">Scottish Avalanche Information Service</a>, through <a href="https://avalanche.report/" target="_blank" rel="noopener">avalanche.report</a>. They cover six areas, not every Munro. Read the full report before you go: it says more than this page.' + (av ? ' Checked ' + ago(av.t) + '.' : '') + '</p>';
+    var slot = el.querySelector('.avmap');
+    if (slot) {
+      var recs = {}; Aval.AREAS.forEach(function (a) { recs[a.n] = avRec(a, date); });
+      AvMap.show({ slot: slot, recs: recs, hills: munros, own: own().map(function (h) { return h.id; }), held: function () { held = true; } }).catch(function () {});
+    }
     if (avFail && av) banner("Can't check for a newer avalanche forecast. Showing the one saved " + ago(av.t) + '.'); else if (tab === 'av') banner('');
     el.querySelectorAll('.avd button').forEach(function (b) { b.onclick = function () { avDay = b.dataset.d; drawAv(); }; });
     el.querySelectorAll('.avrow button').forEach(function (b) { b.onclick = function () { openHill(b.dataset.id, date); }; });
