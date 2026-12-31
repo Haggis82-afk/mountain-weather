@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 16;
+  var VERSION = 17;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -338,7 +338,7 @@
 
   // ---------- best areas, day by day ----------
   var wk = null, wkDay = -1;
-  // Each area is scored on its best three hills, so there is a choice of good hills when you get there.
+  // Each area goes by its best hill, the same as its label and its colour on the map. Ties go to the area with more good hills.
   // exact holds forecasts fetched for a hill's own spot; the rest use the nearest of the country-wide points.
   function own() { return [hill.id].concat(saved.filter(function (i) { return i !== hill.id; })).map(function (i) { return byId[i]; }).filter(Boolean); }
   function score(d) {
@@ -363,12 +363,12 @@
         if (h.kind === 'Munro' || !exact[h.id]) return;
         build(exact[h.id], h.m).forEach(function (q) { var o = q.date === date && score(q); if (o) mine[h.id] = Object.assign(o, { id: undefined }); });
       });
-      return { date: date, mine: mine, areas: Object.keys(areas).map(function (n) { var top = areas[n].slice(0, 3); return { name: n, top: top, s: top.reduce(function (t, o) { return t + o.s; }, 0) / top.length }; }).sort(function (a, b) { return b.s - a.s; }) };
+      return { date: date, mine: mine, areas: Object.keys(areas).map(function (n) { var top = areas[n].slice(0, 3); return { name: n, top: top, s: top.reduce(function (t, o) { return t + o.s; }, 0) / top.length }; }).sort(function (a, b) { return b.top[0].s - a.top[0].s || b.s - a.s; }) };
     });
   }
   function loadWk() {
     if (mode === 'rise') return loadRise();
-    wk = wk || get('best3', null); drawWk();
+    wk = wk || get('best4', null); drawWk();
     if (wk && wk.limit === limit && Date.now() - wk.t < 3600000 && wk.days.length && own().every(function (h) { return wk.days.some(function (d) { return d.mine[h.id]; }); })) return;
     country().then(function (r) {
       var lim = limit, rough = rankAreas(r.recs, r.exact), want = [hill.id].concat(saved);
@@ -381,7 +381,7 @@
       }, function () { return { t: r.t, limit: lim, days: rough }; });
     }).then(function (res) {
       if (res.limit !== limit) return;
-      wk = res; put('best3', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); drawWk();
+      wk = res; put('best4', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); drawWk();
     }).catch(function () { if (mode !== 'walk') return; if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); drawWk(true); });
   }
   // A small map of where is better and worse. Every Munro colours the ground nearest to it, out to about 22 km,
@@ -519,7 +519,7 @@
       if (recs[g]) group.forEach(function (h) {
         var r = exact[h.id] || recs[g];
         r.daily.time.forEach(function (date, k) {
-          var up = r.daily.sunrise[k], i = r.hourly.time.indexOf(up.slice(0, 13) + ':00'), o = i < 0 ? null : Calc.sunrise(r.hourly, i, h.m); if (!o) return;
+          var up = r.daily.sunrise[k], i = r.hourly.time.indexOf(up.slice(0, 13) + ':00'), o = i < 0 ? null : Calc.sunrise(r.hourly, i, h.m, +up.slice(14, 16) / 60); if (!o) return;
           (by[date] = by[date] || []).push({ id: h.id, up: hh(up), down: hh(r.daily.sunset[k]), q: +o.q.toFixed(3), sky: o.sky, W: Math.round(o.W), gust: Math.round(o.gust), rain: +o.rain.toFixed(2), snow: o.snow, clear: o.clear, feels: Math.round(o.feels), inv: +o.inv.toFixed(2) });
         });
       });
@@ -532,7 +532,7 @@
     return { all: all, best: all.filter(function (o) { var n = byId[o.id].area; if (seen[n]) return false; return seen[n] = true; }) };
   }
   function loadRise() {
-    rise = rise || get('rise', null); drawRise();
+    rise = rise || get('rise2', null); drawRise();
     if (rise && Date.now() - rise.t < 3600000) return;
     country().then(function (r) {
       var rough = rateRise(r.recs, r.exact), want = [];
@@ -540,7 +540,7 @@
       rough.forEach(function (d) { sortRise(d).best.slice(0, 4).forEach(function (o) { if (want.indexOf(o.id) < 0 && !r.exact[o.id]) want.push(o.id); }); });
       if (!want.length) return { t: r.t, days: rough };
       return api(want.map(function (id) { return byId[id]; }), 7, false).then(function (x) { [].concat(x).forEach(function (rec, k) { r.exact[want[k]] = rec; }); return { t: r.t, days: rateRise(r.recs, r.exact) }; }, function () { return { t: r.t, days: rough }; });
-    }).then(function (res) { rise = res; put('rise', rise); if (tab === 'wk' && mode === 'rise') { banner(''); drawRise(); } })
+    }).then(function (res) { rise = res; put('rise2', rise); if (tab === 'wk' && mode === 'rise') { banner(''); drawRise(); } })
       .catch(function () { if (tab !== 'wk' || mode !== 'rise') return; if (rise) banner(offline() + ' Showing the list saved ' + ago(rise.t) + '.'); drawRise(true); });
   }
   function drawRise(failed) {
@@ -682,7 +682,7 @@
   var at = null; try { at = JSON.parse(sessionStorage.getItem('at')); } catch (e) {}
   if (at) { day = at.day; sel = at.sel; wkDay = at.wkDay; mv = at.mv || mv; mode = at.mode || mode; riseDay = at.riseDay || 0; invDay = at.invDay; view = at.view; layer = at.layer; $('radar').checked = at.radar; }
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  ['wk', 'best', 'best2', 'inv'].forEach(function (k) { localStorage.removeItem(k); }); // from older versions
+  ['wk', 'best', 'best2', 'best3', 'rise', 'inv'].forEach(function (k) { localStorage.removeItem(k); }); // from older versions
   drawWalks(); show(at ? at.tab : 'hill'); if (tab === 'hill') refresh(); if (at) scrollTo(0, at.y);
   keepSaved();
   window.addEventListener('online', function () { if (tab === 'hill') refresh(); else show(tab); keepSaved(); });

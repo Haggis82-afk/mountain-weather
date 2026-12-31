@@ -152,9 +152,11 @@ var Calc = (function () {
   }
   function outLabel(s) { return s >= 0.6 ? 'Good' : s >= 0.35 ? 'Fair' : 'Poor'; }
 
-  // How good the sunrise should look from the top, 0 to 1, from the hours either side of it. Wind is left to windy().
+  // How good the sunrise should look from the top, 0 to 1, from the hours either side of it.
+  // part is how far sunrise falls between hour i and the next, 0 to 1. Wind is left to windy().
   // Needs the top out of the cloud, no thick cloud above it, and is best with some thin high cloud to catch the colour.
-  function sunrise(h, i, top) {
+  function sunrise(h, i, top, part) {
+    part = part || 0;
     var one = function (k) {
       var x = hour(h, k, top); if (!x) return null;
       var c = function (n) { var a = h['cloud_cover_' + n], v = a ? a[k] : null; return ok(v) ? v : 0; }, low = c('low'), mid = c('mid'), high = c('high');
@@ -164,7 +166,7 @@ var Calc = (function () {
     };
     var a = one(i), b = i + 1 < h.time.length ? one(i + 1) : a; if (!a) return null; b = b || a;
     var m = function (k) { return Math.max(a.x[k], b.x[k]); };
-    return { q: (a.s + b.s) / 2, sky: a.sky, W: m('W'), gust: m('gust'), rain: m('rain'), snow: a.x.snow, clear: Math.round((a.x.clear + b.x.clear) / 10) * 5, feels: Math.min(a.x.feels, b.x.feels), inv: Math.max(a.x.inv.score, b.x.inv.score) };
+    return { q: a.s * (1 - part) + b.s * part, sky: (part < 0.5 ? a : b).sky, W: m('W'), gust: m('gust'), rain: m('rain'), snow: a.x.snow, clear: Math.round((a.x.clear * (1 - part) + b.x.clear * part) / 5) * 5, feels: Math.min(a.x.feels, b.x.feels), inv: Math.max(a.x.inv.score, b.x.inv.score) };
   }
   // Wind counts against it the same way as for a day out: over the limit is never better than Poor.
   function windy(q, W, gust, limit) { return q * ease(W, gust, limit) * (W > limit * 1.08 ? 0.34 : 1); }
