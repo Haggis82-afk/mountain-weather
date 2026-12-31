@@ -23,6 +23,14 @@ const g=C.dayOut(on(fine,1000),25),bad=C.dayOut(on(storm,1200),25); a.equal(C.ou
 const mix=on(fine,1000); mix[2]=on(storm,1200)[2]; a(C.dayOut(mix,25).s<.6,'one stormy hour stops it being Good'); a.equal(C.dayOut(mix.slice(0,2),25),null);
 const gale=on(fine,1000).map(h=>Object.assign({},h,{W:73,gust:91})),windy=on(fine,1000).map(h=>Object.assign({},h,{W:36,gust:45})); a(C.dayOut(windy,25).s>C.dayOut(gale,25).s,'least bad still ranks first'); a.equal(C.outLabel(C.dayOut(windy,25).s),'Poor');
 const over=on(fine,1000).map((h,i)=>Object.assign({},h,{W:i===2||i===3?34:20,gust:36})); a.equal(C.outLabel(C.dayOut(over,30).s),'Poor','over the limit is Poor'); a.notEqual(C.outLabel(C.dayOut(over,35).s),'Poor');
+// sunrise
+const sky=(h,m,hi)=>{h.cloud_cover_mid=[m];h.cloud_cover_high=[hi];return C.sunrise(h,0,1000)};
+a(C.windy(sky(fine,10,40).q,10,13,25)>=.8); a(sky(fine,10,40).q>sky(fine,0,0).q,'thin high cloud beats a bare sky'); a.equal(C.outLabel(sky(fine,100,40).q),'Poor','thick cloud hides it'); a.equal(C.outLabel(sky(storm,100,100).q),'Poor');
+a.equal(C.outLabel(sky(inv,0,30).q),'Good','above the cloud'); a.equal(sky(inv,0,30).sky,'Cloud below you'); a.equal(C.outLabel(C.windy(1,30,38,25)),'Poor','over the limit is Poor');
+// inside the wind limit, dry and mostly clear is a Good day; just over it is not
+const near=(W,cl)=>C.outLabel(C.dayOut(on(fine,1000).map(h=>Object.assign({},h,{W,gust:W*1.25,clear:cl})),25).s);
+a.equal(near(23,75),'Good'); a.equal(near(25,75),'Good'); a.equal(near(26.5,75),'Fair'); a.equal(near(28,95),'Poor'); a.equal(near(23,20),'Fair');
+let was=2; for(let W=5;W<90;W+=1){const s=C.dayOut(on(fine,1000).map(h=>Object.assign({},h,{W,gust:W*1.25})),25).s; a(s<=was,'more wind is never better'); was=s}
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
 a.deepEqual(w(2,'clear','dry'),{wind:true,cloud:true,rain:true}); a.deepEqual(w(4,'in','wet'),{wind:false,cloud:false,rain:false}); a(w(3,'mix','some').wind&&w(3,'mix','some').cloud); a(!w(0,'clear','dry').wind);

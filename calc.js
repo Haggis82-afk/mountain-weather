@@ -124,13 +124,19 @@ var Calc = (function () {
     return { kind: 'none', hours: best };
   }
 
+  // How much the wind takes off a rating. Within his limit it costs little, because that is wind he is happy with.
+  // Past the limit it drops away fast but never quite to nothing, so the least bad still sorts to the top.
+  function ease(W, gust, limit) {
+    var r = Math.max(W / limit, gust / (limit * 1.5)), f = function (x) { return 1 / (1 + Math.pow(x / 1.05, 6)); };
+    return r <= 1 ? 1 - 0.2 * Math.pow(r, 8) : 0.8 * f(r) / f(1);
+  }
   // How good a hill day is, 0 to 1: the best five daylight hours in a row, judged on wind, rain and view.
   // The worst hour counts as well as the average, so one stormy hour can't hide.
   function dayOut(hours, limit) {
     if (hours.length < 3) return null;
     var pts = hours.map(function (x) {
       // Smooth curves that never quite reach zero, so on a bad day the least bad still sorts to the top.
-      var wind = 1 / (1 + Math.pow(Math.max(x.W / limit, x.gust / (limit * 1.5)) / 1.05, 6)), dry = 1 / (1 + Math.pow(x.rain / 0.6, 1.5));
+      var wind = ease(x.W, x.gust, limit), dry = 1 / (1 + Math.pow(x.rain / 0.6, 1.5));
       return wind * dry * (0.45 + 0.55 * x.clear / 100);
     });
     var n = Math.min(5, hours.length), best = null;
@@ -145,6 +151,23 @@ var Calc = (function () {
       feels: Math.min.apply(null, h.map(function (x) { return x.feels; })), snow: h.some(function (x) { return x.rain > 0.1 && x.snow; }) };
   }
   function outLabel(s) { return s >= 0.6 ? 'Good' : s >= 0.35 ? 'Fair' : 'Poor'; }
+
+  // How good the sunrise should look from the top, 0 to 1, from the hours either side of it. Wind is left to windy().
+  // Needs the top out of the cloud, no thick cloud above it, and is best with some thin high cloud to catch the colour.
+  function sunrise(h, i, top) {
+    var one = function (k) {
+      var x = hour(h, k, top); if (!x) return null;
+      var c = function (n) { var a = h['cloud_cover_' + n], v = a ? a[k] : null; return ok(v) ? v : 0; }, low = c('low'), mid = c('mid'), high = c('high');
+      var under = x.inv.top !== null && x.inv.score > 0, lid = under ? low * 0.15 : low, thin = Math.max(high, mid <= 50 ? mid : 0);
+      var s = x.clear / 100 * (1 - 0.8 * lid / 100) * (1 - 0.75 * Math.max(0, mid - 30) / 70) * (thin >= 15 && thin <= 75 ? 1 : thin < 15 ? 0.85 : 0.65) / (1 + Math.pow(x.rain / 0.6, 1.5));
+      return { s: Math.min(1, s + (under ? 0.25 * x.inv.score : 0)), x: x, sky: x.clear < 40 ? 'Top likely in cloud' : under && x.inv.score >= 0.35 ? 'Cloud below you' : lid >= 75 || mid >= 80 ? 'Cloud likely to hide the sun' : thin >= 15 && thin <= 75 ? 'High cloud to catch the colour' : thin > 75 ? 'Hazy high cloud' : lid >= 35 || mid >= 35 ? 'Broken cloud' : 'Clear sky' };
+    };
+    var a = one(i), b = i + 1 < h.time.length ? one(i + 1) : a; if (!a) return null; b = b || a;
+    var m = function (k) { return Math.max(a.x[k], b.x[k]); };
+    return { q: (a.s + b.s) / 2, sky: a.sky, W: m('W'), gust: m('gust'), rain: m('rain'), snow: a.x.snow, clear: Math.round((a.x.clear + b.x.clear) / 10) * 5, feels: Math.min(a.x.feels, b.x.feels), inv: Math.max(a.x.inv.score, b.x.inv.score) };
+  }
+  // Wind counts against it the same way as for a day out: over the limit is never better than Poor.
+  function windy(q, W, gust, limit) { return q * ease(W, gust, limit) * (W > limit * 1.08 ? 0.34 : 1); }
 
   // Was the forecast right? f is what was forecast, w is what was found on the hill.
   var WINDS = [['Calm, under 10 mph', 0, 10], ['Breezy, 10 to 20 mph', 10, 20], ['Windy, 20 to 30 mph', 20, 30], ['Very windy, 30 to 40 mph', 30, 40], ['Hard to stand, over 40 mph', 40, 999]];
@@ -180,6 +203,6 @@ var Calc = (function () {
   }
 
   return { LEVELS: LEVELS, profile: profile, at: at, feels: feels, cloudBands: cloudBands, freezing: freezing, clearChance: clearChance,
-    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, outLabel: outLabel, layers: layers };
+    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, sunrise: sunrise, windy: windy, outLabel: outLabel, layers: layers };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;
