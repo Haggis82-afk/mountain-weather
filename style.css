@@ -35,6 +35,9 @@ footer{background:var(--low);margin-top:40px;padding:18px max(16px,calc(50% - 41
 .days button{flex:1 1 0;min-width:0;border:0;border-radius:0;padding:7px 0 6px;text-align:center;border-bottom:7px solid transparent;background-clip:padding-box}
 .days button b{display:block}.days button small{display:block;font-size:14px;margin-top:2px}.days button.on{border-bottom-color:var(--ink);font-weight:700}
 .sg{background-color:var(--go)!important;color:#fff!important}.sa{background-color:var(--mid)!important;color:#23281f!important}.sr2{background-color:var(--bad)!important;color:#fff!important}.sn{background-color:#dfe3d8!important;color:#23281f!important}
+/* days too far off to trust: pale, never solid */
+.days .far.sg,.isfar .window.sg,.isfar .head.sg,.isfar td.sg{background-color:#dff0d6!important;color:#4a5245!important}.days .far.sa,.isfar .window.sa,.isfar .head.sa,.isfar td.sa{background-color:#fef0cd!important;color:#4a5245!important}.days .far.sr2,.isfar .window.sr2,.isfar .head.sr2,.isfar td.sr2{background-color:#fbdcd5!important;color:#4a5245!important}
+.isfar .mini g[clip-path]{opacity:.35}.isfar .key i{opacity:.35}.rough{font-weight:600;margin:6px 0 0}
 
 
 /* the hill */
@@ -64,11 +67,8 @@ td button{border:0;background:none;padding:0;min-height:36px;font-weight:inherit
 .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:8px 0 6px;max-width:560px}.facts span{font-size:14px;line-height:1.25;padding:7px 4px 6px 9px}.facts b{display:block;font-size:20px;line-height:1.2;white-space:nowrap}
 .places .row button{border:0;padding:0;background:none;color:var(--water);text-decoration:underline;text-underline-offset:3px;text-align:left}
 
-/* map */
-.bar{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center}.seg{display:flex}.seg button{border-radius:0;margin-left:-1.5px;padding:4px 11px}.tick{min-height:42px;display:flex;align-items:center;gap:8px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--cover)}
-.screen{position:relative;margin:12px -16px 0;background:#10181c;text-align:center}#cv{max-width:100%;max-height:68vh;display:block;margin:auto}
-#stamp{position:absolute;left:0;top:0;background:var(--sheet);color:var(--ink);padding:3px 12px 3px 16px;font:700 17px var(--sign)}
-.play{display:flex;gap:14px;align-items:center;margin-top:12px}.play input{flex:1;accent-color:var(--cover)}#play{min-width:80px}
+/* rows of joined buttons, and tick boxes */
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1.5px;padding:4px 11px}.tick{min-height:42px;display:flex;align-items:center;gap:8px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--cover)}
 
 /* walks */
 #walks{scroll-margin-top:60px}.form{background:var(--low);margin:0 -16px;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.form label{display:grid;gap:4px}.form label.tick{display:flex}.form .wide{grid-column:1/-1}.form select,.form textarea{width:100%;padding:8px;background:var(--sheet);border:1.5px solid var(--ink);border-radius:3px}.form p{margin:0}
