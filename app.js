@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 18;
+  var VERSION = 19;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -28,9 +28,12 @@
   var ago = function (t) { var m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' minutes ago' : m < 2880 ? Math.round(m / 60) + (m < 90 ? ' hour ago' : ' hours ago') : Math.round(m / 1440) + ' days ago'; };
   var deg = function (t) { return (Math.round(t) || 0) + '°'; };
   var windWarn = function () { return limit < 35 ? '' : '<p class="warn">' + limit + ' mph is a high limit. Walking is hard work in that, and gusts can knock you off your feet. The ratings here assume you are happy with it.</p>'; };
-  // Solid colours for ratings: green, amber, red, or grey where there is simply nothing to see.
-  var SOLID = { Good: 'sg', Fair: 'sa', Possible: 'sa', Slim: 'sa', Poor: 'sr2', Unlikely: 'sn', Late: 'sn' };
+  // Solid colours for ratings: dark green down through yellow and orange to dark red, or grey where there is simply nothing to see.
+  var SOLID = { 'Very good': 'sv', Good: 'sg', Fair: 'sa', Iffy: 'so', Possible: 'sa', Slim: 'sa', Poor: 'sr2', Bad: 'sw', Unlikely: 'sn', Late: 'sn' };
   var level = function (v, g, r) { return v <= g ? 'g' : v <= r ? 'a' : 'r'; };
+  // Wind gets an extra step: orange is over your limit but only just, red is well over.
+  var windLevel = function (W, gust) { var v = Math.max(W, gust / 1.5); return v <= limit * .8 ? 'g' : v <= limit ? 'a' : v <= Calc.iffyMax(limit) ? 'o' : 'r'; };
+  var isBad = function (l) { return l === 'Poor' || l === 'Bad'; }, isGood = function (l) { return l === 'Good' || l === 'Very good'; };
   // Forecasts hold up for about four days. After that the days are shown faded, with a question mark.
   var far = function (date) { return Math.round((Date.parse(date) - Date.parse(now().slice(0, 10))) / 864e5) > 3; };
   var rough = function (date) { return far(date) ? '<p class="rough">Rough guide only. Too far off to plan on.</p>' : ''; };
@@ -151,20 +154,21 @@
     // The same rating as the Best areas list, so the two screens agree.
     var out = function (q) { return Calc.dayOut(q.hours.filter(function (y) { return y.light; }), limit); }, word = function (q) { var o = out(q); return o ? Calc.outLabel(o.s) : 'Late'; };
     var w = Calc.bestWindow(light, limit), today = word(d), o = out(d);
-    if (w && w.kind === 'none' && o && today !== 'Poor') w = { kind: 'near', hours: light.filter(function (y) { return y.time >= o.from && y.time <= o.to; }) };
+    if (w && w.kind === 'none' && o && !isBad(today)) w = { kind: 'near', hours: light.filter(function (y) { return y.time >= o.from && y.time <= o.to; }) };
     var x = d.hours.filter(function (y) { return y.time === sel; })[0] || (w ? w.hours[0] : d.hours[0]);
     var wear = Calc.layers(w ? w.hours : d.hours), win = '';
     if (w) {
       var a = w.hours, max = function (f) { return Math.round(Math.max.apply(null, a.map(f))); }, span = hh(a[0].time) + ' to ' + hourAfter(a[a.length - 1].time);
       var detail = 'Summit wind up to ' + max(function (y) { return y.W; }) + ' mph, gusts ' + max(function (y) { return y.gust; }) + '. Feels like ' + deg(Math.min.apply(null, a.map(function (y) { return y.feels; }))) + '. Clear summit chance up to ' + max(function (y) { return y.clear; }) + '%.';
-      win = '<div class="window ' + SOLID[today] + '"><b>' + (today === 'Late' ? 'Not much daylight left' : today !== 'Poor' ? 'Go ' + span : Math.min.apply(null, a.map(function (y) { return y.W; })) > limit ? 'Too windy on top' : w.kind === 'none' ? 'Bad day for this hill' : 'Only a short spell') + '</b>' +
-        (today === 'Late' || w.kind === 'none' ? 'The least bad spell is ' + span + '. ' : w.kind === 'near' ? 'Windy, and close to your limit. ' : (today === 'Poor' ? 'The best of it is ' + span + ': ' : '') + (w.kind === 'clear' ? 'Dry, with a fair chance of a clear top. ' : 'Dry, but the top may be in cloud. ')) + detail + '</div>';
+      var over = today === 'Iffy' && max(function (y) { return y.W; }) > limit;
+      win = '<div class="window ' + SOLID[today] + '"><b>' + (today === 'Late' ? 'Not much daylight left' : today === 'Iffy' ? (over ? 'Over your wind limit' : 'Could be okay') : !isBad(today) ? 'Go ' + span : Math.min.apply(null, a.map(function (y) { return y.W; })) > limit ? 'Too windy on top' : w.kind === 'none' ? 'Bad day for this hill' : 'Only a short spell') + '</b>' +
+        (today === 'Late' || w.kind === 'none' ? 'The least bad spell is ' + span + '. ' : today === 'Iffy' && w.kind === 'near' ? 'The best of it is ' + span + (over ? ', if you are happy with more wind. ' : '. ') : w.kind === 'near' ? 'Windy, and close to your limit. ' : (today === 'Iffy' || isBad(today) ? 'The best of it is ' + span + ': ' : '') + (w.kind === 'clear' ? 'Dry, with a fair chance of a clear top. ' : 'Dry, but the top may be in cloud. ')) + detail + '</div>';
     } else win = '<div class="window sn"><b>No daylight left today</b></div>';
     var cl = level; el.classList.toggle('isfar', far(d.date)); win = win.replace(/<\/div>$/, rough(d.date) + '</div>');
     el.innerHTML = head + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === day, word(q)); }).join('') + '</div>' + cut(x) + '<p>At ' + hh(x.time) + ': ' + cloudWords(x).replace(/^./, function (c) { return c.toLowerCase(); }) + ' Clear summit chance ' + x.clear + '%. Cloud inversion ' + Calc.invLabel(x.inv.score).toLowerCase() + '.</p>' + win +
       '<div class="limit"><label for="lim">Most summit wind I\'d walk in</label><select id="lim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Hour by hour at the summit</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th><th>Rain or snow<br>mm</th><th>Clear<br>top</th></tr></thead><tbody>' +
-      d.hours.map(function (y) { return '<tr data-t="' + y.time + '" class="' + (y === x ? 'sel ' : '') + (y.light ? '' : 'dark') + '"><td><button aria-label="Show ' + hh(y.time) + '">' + hh(y.time) + '</button></td><td class="' + cl(y.W, limit * .8, limit) + '">' + compass(y.D) + ' ' + Math.round(y.W) + ', ' + Math.round(y.gust) + '</td><td>' + deg(y.T) + '</td><td>' + deg(y.feels) + '</td><td class="' + cl(y.rain, .1, 1) + '">' + (y.rain < .05 ? 'Dry' : y.rain.toFixed(1) + (y.snow ? ' snow' : '')) + '</td><td class="' + cl(100 - y.clear, 40, 70) + '">' + y.clear + '%</td></tr>'; }).join('') + '</tbody></table></div>' +
+      d.hours.map(function (y) { return '<tr data-t="' + y.time + '" class="' + (y === x ? 'sel ' : '') + (y.light ? '' : 'dark') + '"><td><button aria-label="Show ' + hh(y.time) + '">' + hh(y.time) + '</button></td><td class="' + windLevel(y.W, y.gust) + '">' + compass(y.D) + ' ' + Math.round(y.W) + ', ' + Math.round(y.gust) + '</td><td>' + deg(y.T) + '</td><td>' + deg(y.feels) + '</td><td class="' + cl(y.rain, .1, 1) + '">' + (y.rain < .05 ? 'Dry' : y.rain.toFixed(1) + (y.snow ? ' snow' : '')) + '</td><td class="' + cl(100 - y.clear, 40, 70) + '">' + y.clear + '%</td></tr>'; }).join('') + '</tbody></table></div>' +
       '<h2>What to wear</h2>' + (wear.icy ? '<p class="warn">Below freezing at the top. Expect ice or hard snow, and take an ice axe and crampons if there is snow lying and you know how to use them.</p>' : '') +
       '<div class="wear">' + [['Setting off, feels like ' + deg(wear.start), wear.off], ['On the summit, feels like ' + deg(wear.cold), wear.top], ['In the bag', wear.bag]].map(function (g) { return '<div><h3>' + g[0] + '</h3><ul>' + g[1].map(function (i) { return '<li>' + i + '</li>'; }).join('') + '</ul></div>'; }).join('') + '</div>' +
       '<p class="note">Sunrise ' + hh(d.up) + ', sunset ' + hh(d.down) + '. Forecast fetched ' + ago(data.t) + '.' + (day > 1 ? ' More than two days out, so treat times and cloud as rough.' : '') + '</p>';
@@ -217,14 +221,14 @@
     var max = function (k) { return Math.max.apply(null, hs.map(function (x) { return x[k]; })); }, wet = hs.filter(function (x) { return x.wet; }), kind = wet.some(function (x) { return x.snow; }) ? wet.every(function (x) { return x.snow; }) ? 'snow' : 'rain and snow' : 'rain';
     var Kind = kind.replace(/^./, function (c) { return c.toUpperCase(); }), dry = hs.filter(function (x) { return !x.wet && x.time > (wet[0] || x).time; })[0], total = wet.reduce(function (a, x) { return a + x.rain; }, 0);
     var lead = !wet.length ? 'Dry for the next ' + hs.length + ' hours' : wet.length === hs.length ? Kind + ' for the next ' + hs.length + ' hours' : wet[0] === hs[0] ? Kind + ' until about ' + hh(dry.time) : 'Dry until about ' + hh(wet[0].time) + ', then ' + kind;
-    var W = max('W'), g = max('gust'), rank = { g: 0, a: 1, r: 2 }, worst = Math.max(rank[level(Math.max(W, g / 1.5), limit * .8, limit)], rank[level(max('rain'), .099, 1)]);
+    var W = max('W'), g = max('gust'), rank = { g: 0, a: 1, o: 2, r: 3 }, worst = Math.max(rank[windLevel(W, g)], rank[level(max('rain'), .099, 1)]);
     var tops = []; for (var z = Math.ceil((here.m + 50) / 100) * 100; z <= 1300; z += 100) tops.push(z);
     el.innerHTML = title + '<p class="note">' + here.lat.toFixed(3) + ', ' + here.lon.toFixed(3) + ', about ' + here.m + ' m up. ' + (here.acc > 1500 ? 'This position could be out by ' + Math.round(here.acc / 1000) + ' km. ' : '') + 'Forecast fetched ' + ago(here.t) + '.' + (msg === undefined ? ' Checking where you are now…' : '') + '</p>' +
       '<div class="seg" role="group" aria-label="How far ahead">' + [3, 6, 12, 24].map(function (n) { return '<button data-n="' + n + '" class="' + (n === hereN ? 'on' : '') + '" aria-pressed="' + (n === hereN) + '">' + n + ' hours</button>'; }).join('') + '</div>' +
-      '<div class="window ' + ['sg', 'sa', 'sr2'][worst] + '"><b>' + lead + '</b>Wind up to ' + Math.round(W) + ' mph, gusts ' + Math.round(g) + '. Feels as cold as ' + deg(Math.min.apply(null, hs.map(function (x) { return x.feels; }))) + '.' + (wet.length ? ' About ' + total.toFixed(1) + ' mm in all.' : '') + '</div>' +
+      '<div class="window ' + ['sg', 'sa', 'so', 'sr2'][worst] + '"><b>' + lead + '</b>Wind up to ' + Math.round(W) + ' mph, gusts ' + Math.round(g) + '. Feels as cold as ' + deg(Math.min.apply(null, hs.map(function (x) { return x.feels; }))) + '.' + (wet.length ? ' About ' + total.toFixed(1) + ' mm in all.' : '') + '</div>' +
       '<div class="limit"><label for="htop">Show the weather at</label><select id="htop"><option value="0">my height, ' + here.m + ' m</option>' + tops.map(function (z) { return '<option value="' + z + '"' + (z === hereTop ? ' selected' : '') + '>' + z + ' m, higher up</option>'; }).join('') + '</select></div>' +
       '<div class="scroll"><table><thead><tr><th>Time</th><th>Weather</th><th>Rain<br>mm</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th></tr></thead><tbody>' +
-      hs.map(function (x) { return '<tr class="' + (x.light ? '' : 'dark') + '"><td>' + hh(x.time) + '</td><td>' + x.word + '</td><td class="' + level(x.rain, .099, 1) + '">' + (x.wet ? x.rain.toFixed(1) : 'Dry') + '</td><td class="' + level(Math.max(x.W, x.gust / 1.5), limit * .8, limit) + '">' + compass(x.D) + ' ' + Math.round(x.W) + ', ' + Math.round(x.gust) + '</td><td>' + deg(x.T) + '</td><td>' + deg(x.feels) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      hs.map(function (x) { return '<tr class="' + (x.light ? '' : 'dark') + '"><td>' + hh(x.time) + '</td><td>' + x.word + '</td><td class="' + level(x.rain, .099, 1) + '">' + (x.wet ? x.rain.toFixed(1) : 'Dry') + '</td><td class="' + windLevel(x.W, x.gust) + '">' + compass(x.D) + ' ' + Math.round(x.W) + ', ' + Math.round(x.gust) + '</td><td>' + deg(x.T) + '</td><td>' + deg(x.feels) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '<p><button id="hagain">Update for where I am now</button></p><p class="note">Colours use your ' + limit + ' mph wind limit. Your position goes to the forecast service to get this, and the last one is kept on this device.</p>';
     el.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { hereN = +b.dataset.n; put('hereN', hereN); drawHere(''); }; });
     $('htop').onchange = function () { hereTop = +this.value; drawHere(''); };
@@ -371,7 +375,7 @@
   }
   function loadWk() {
     if (mode === 'rise') return loadRise();
-    wk = wk || get('best4', null); drawWk();
+    wk = wk || get('best5', null); drawWk();
     if (wk && wk.limit === limit && Date.now() - wk.t < 3600000 && wk.days.length && own().every(function (h) { return wk.days.some(function (d) { return d.mine[h.id]; }); })) return;
     country().then(function (r) {
       var lim = limit, rough = rankAreas(r.recs, r.exact), want = [hill.id].concat(saved);
@@ -384,12 +388,12 @@
       }, function () { return { t: r.t, limit: lim, days: rough }; });
     }).then(function (res) {
       if (res.limit !== limit) return;
-      wk = res; put('best4', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); drawWk();
+      wk = res; put('best5', wk); if (mode !== 'walk') return; if (tab === 'wk') banner(''); drawWk();
     }).catch(function () { if (mode !== 'walk') return; if (tab === 'wk' && wk) banner(offline() + ' Showing the list saved ' + ago(wk.t) + '.'); drawWk(true); });
   }
   // A small map of where is better and worse. Every Munro colours the ground nearest to it, out to about 22 km,
   // with its area's rating, so the map always agrees with the list below it.
-  var STEPS = [[.8, '#1f6b22', 'Very good'], [.6, '#5fa544', 'Good'], [.35, '#f5b01e', 'Fair'], [.06, '#ef7d62', 'Poor'], [.015, '#c5221a', 'Bad'], [-1, '#7a0f12', 'Worst']];
+  var STEPS = Calc.BANDS.map(function (b, i) { return [b[0], ['#1f6b22', '#6fb34f', '#f9d13e', '#f08a1d', '#d23a28', '#7a0f12'][i], b[1]]; });
   var shade = function (s) { return STEPS.filter(function (q) { return s >= q[0]; })[0][1]; };
   var spots = null, spot = null, REACH = 22 / 111.2 * COAST.ky;
   function ground() {
@@ -554,12 +558,12 @@
     var sorted = days.map(sortRise), d = days[riseDay], S = sorted[riseDay], top = S.best[0], by = {}, r0 = Calc.outLabel(top.s), dayName = new Date(d.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' });
     S.all.forEach(function (o) { by[o.id] = o; });
     var times = function (o) { return 'Sunrise ' + o.up + ', sunset ' + o.down; }, invs = function (o) { return o.inv >= .15 ? '<p class="inv"><b>Cloud inversion ' + Calc.invLabel(o.inv).toLowerCase() + '</b> at sunrise</p>' : ''; };
-    var facts = function (o) { return strip([[o.W + ' mph', 'gusts ' + o.gust, level(Math.max(o.W, o.gust / 1.5), limit * .8, limit)], o.rain < .1 ? ['Dry', 'at sunrise', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
+    var facts = function (o) { return strip([[o.W + ' mph', 'gusts ' + o.gust, windLevel(o.W, o.gust)], o.rain < .1 ? ['Dry', 'at sunrise', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
     var full = function (o) { return '<button data-id="' + o.id + '" data-t="' + d.date + 'T' + o.up.slice(0, 2) + ':00">Full forecast for ' + short(o.id) + '</button>'; }, p = riseSpot && by[riseSpot];
     el.classList.toggle('isfar', far(d.date));
     var info = p ? '<b>' + link(p.id) + '</b><br>' + Calc.outLabel(p.s) + '. ' + times(p) + '. ' + p.sky + '. ' + p.W + ' mph wind, gusts ' + p.gust + '. Clear top ' + p.clear + '%.' + invs(p) + full(p) : '';
     el.innerHTML = modes() + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === riseDay, Calc.outLabel(sorted[i].best[0].s)); }).join('') + '</div>' +
-      '<div class="window ' + SOLID[r0] + '"><b>' + (r0 === 'Poor' ? 'Poor sunrise' : short(top.id)) + '</b>' + (r0 === 'Poor' ? 'Nowhere looks good on ' + dayName + '. The least bad is ' + short(top.id) + '. ' : 'Best sunrise on ' + dayName + '. ') + times(top) + '.' + rough(d.date) + '</div>' +
+      '<div class="window ' + SOLID[r0] + '"><b>' + (isBad(r0) ? 'Poor sunrise' : short(top.id)) + '</b>' + (isBad(r0) ? 'Nowhere looks good on ' + dayName + '. The least bad is ' + short(top.id) + '. ' : (r0 === 'Iffy' ? 'Could be okay on ' : 'Best sunrise on ') + dayName + '. ') + times(top) + '.' + rough(d.date) + '</div>' +
       miniMap(function (h) { return by[h.id] && by[h.id].s; }, S.best.slice(0, 3).map(function (o) { return o.id; }), info) +
       '<div class="limit"><label for="rlim">Most summit wind I\'d walk in</label><select id="rlim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Best Munro in each area</h2><ul class="places">' + S.best.slice(0, 8).map(function (o, i) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + (i + 1) + '. ' + link(o.id) + '</h3><span>' + l + '</span></div><p>' + byId[o.id].m + ' m, ' + byId[o.id].area + '</p><p><b>' + times(o) + '</b>. ' + o.sky + '.</p>' + invs(o) + facts(o) + full(o) + '</li>'; }).join('') + '</ul>' +
@@ -579,17 +583,17 @@
     if (!days.length) { el.innerHTML = title + '<p>' + (failed ? sorry() : 'Checking all ' + munros.length + ' Munros…') + '</p>' + (failed ? '<button id="wagain">Try again</button>' : ''); bindModes(); if ($('wagain')) $('wagain').onclick = loadWk; return; }
     var name = function (d) { return new Date(d.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }); }, short = function (id) { return byId[id].name.replace(/ \(.*\)$/, ''); };
     var at = wkDay < 0 || wkDay >= days.length ? 0 : wkDay, d = days[at], best = d.areas[0];
-    var facts = function (o) { return '<p>Best from ' + hh(o.from) + ' to ' + hourAfter(o.to) + '</p>' + strip([[Math.round(o.W) + ' mph', 'gusts ' + Math.round(o.gust), level(Math.max(o.W, o.gust / 1.5), limit * .8, limit)], o.rain < .3 ? ['Dry', o.rain < .05 ? 'all through' : 'or nearly', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1.5 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
+    var facts = function (o) { return '<p>Best from ' + hh(o.from) + ' to ' + hourAfter(o.to) + '</p>' + strip([[Math.round(o.W) + ' mph', 'gusts ' + Math.round(o.gust), windLevel(o.W, o.gust)], o.rain < .3 ? ['Dry', o.rain < .05 ? 'all through' : 'or nearly', 'g'] : [o.rain.toFixed(1) + ' mm', o.snow ? 'snow' : 'rain', o.rain < 1.5 ? 'a' : 'r'], [o.clear + '%', 'clear top', level(100 - o.clear, 40, 70)], [deg(o.feels), 'feels like', level(-o.feels, 4, 11)]]); };
     var row = function (o, head, sub) { var l = Calc.outLabel(o.s); return '<li class="row"><div class="head ' + SOLID[l] + '"><h3>' + head + '</h3><span>' + l + '<small>for a ' + wk.limit + ' mph limit</small></span></div><p>' + sub + '</p>' + invLine(o) + facts(o) + '<button data-id="' + o.id + '" data-t="' + o.from + '">Full forecast for ' + short(o.id) + '</button></li>'; };
     var route = function (id, m) { return '<a href="' + byId[id].url + '" target="_blank" rel="noopener">' + short(id) + '</a>' + (m ? ' ' + byId[id].m + '\u00a0m' : ''); };
     var mine = [hill.id].concat(saved.filter(function (i) { return i !== hill.id; })).filter(function (i) { return d.mine[i]; });
     // The best any area manages that day, shown on each day's tab.
     var rate = function (q) { return Calc.outLabel(Math.max.apply(null, q.areas.map(function (a) { return a.top[0].s; }))); };
-    // The next day that beats this one: the soonest Good day, or the soonest Fair one if today is Poor.
-    var r0 = rate(d), later = days.slice(at + 1), next = r0 === 'Good' ? null : later.filter(function (q) { return rate(q) === 'Good'; })[0] || (r0 === 'Poor' ? later.filter(function (q) { return rate(q) === 'Fair'; })[0] : null);
+    // The next day that beats this one: the soonest good day, or the soonest Fair one if this day is worse than that.
+    var r0 = rate(d), later = days.slice(at + 1), next = isGood(r0) ? null : later.filter(function (q) { return isGood(rate(q)); })[0] || (r0 !== 'Fair' ? later.filter(function (q) { return rate(q) === 'Fair'; })[0] : null);
     var better = next ? ' ' + name(next) + (far(next.date) ? ' might be better, but it is too far off to count on.' : ' looks better.') : '', b0 = best.top[0];
-    var lead = '<div class="window ' + SOLID[r0] + '">' + (r0 === 'Poor' ? '<b>' + (b0.W > wk.limit ? 'Too windy' : 'Bad weather') + ' on the tops</b>Nowhere is good on ' + name(d) + '. The least bad is ' + best.name + ', with ' + b0.W + ' mph wind gusting ' + b0.gust + '. Take a low walk instead.'
-      : '<b>' + best.name + '</b>' + (r0 === 'Good' ? 'Best area on ' : 'Best of a mixed day on ') + name(d) + '.') + better + rough(d.date) + '</div>';
+    var lead = '<div class="window ' + SOLID[r0] + '">' + (isBad(r0) ? '<b>' + (b0.W > wk.limit ? 'Too windy' : 'Bad weather') + ' on the tops</b>Nowhere is good on ' + name(d) + '. The least bad is ' + best.name + ', with ' + b0.W + ' mph wind gusting ' + b0.gust + '. Take a low walk instead.'
+      : '<b>' + best.name + '</b>' + (isGood(r0) ? 'Best area on ' : r0 === 'Iffy' ? 'Could be okay on ' : 'Best of a mixed day on ') + name(d) + '.' + (r0 === 'Iffy' && b0.W > wk.limit ? ' ' + b0.W + ' mph is over your limit.' : '')) + better + rough(d.date) + '</div>';
     el.classList.toggle('isfar', far(d.date));
     var areaS = {}; d.areas.forEach(function (a) { areaS[a.name] = a.top[0].s; });
     el.innerHTML = title + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === at, rate(q)); }).join('') + '</div>' + lead + miniMap(function (h) { return areaS[h.area]; }, d.areas.slice(0, 3).map(function (a) { return a.top[0].id; }), areaInfo(d)) +

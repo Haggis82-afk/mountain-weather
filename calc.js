@@ -124,11 +124,18 @@ var Calc = (function () {
     return { kind: 'none', hours: best };
   }
 
+  // The most wind that can still rate as Iffy: a bit over his limit, but never more than 40 mph unless he chose that himself.
+  function iffyMax(limit) { return Math.max(limit, Math.min(limit * 1.3, 40)); }
   // How much the wind takes off a rating. Within his limit it costs little, because that is wind he is happy with.
-  // Past the limit it drops away fast but never quite to nothing, so the least bad still sorts to the top.
+  // Past the limit it slides down through Iffy to Poor to Bad, and never quite to nothing, so the least bad still sorts to the top.
+  var SLIDE = [[1, 0.8], [1.08, 0.345], [1.3, 0.168], [1.6, 0.052], [2, 0.02], [3, 0.003]];
   function ease(W, gust, limit) {
-    var r = Math.max(W / limit, gust / (limit * 1.5)), f = function (x) { return 1 / (1 + Math.pow(x / 1.05, 6)); };
-    return r <= 1 ? 1 - 0.2 * Math.pow(r, 8) : 0.8 * f(r) / f(1);
+    var r = Math.max(W / limit, gust / (limit * 1.5)), k = 1;
+    if (r <= 1) return 1 - 0.2 * Math.pow(r, 8);
+    if (W > iffyMax(limit)) r = Math.max(r, 1.3);
+    while (k < SLIDE.length - 1 && r > SLIDE[k][0]) k++;
+    var a = SLIDE[k - 1], b = SLIDE[k];
+    return a[1] * Math.pow(b[1] / a[1], (r - a[0]) / (b[0] - a[0]));
   }
   // How good a hill day is, 0 to 1: the best five daylight hours in a row, judged on wind, rain and view.
   // The worst hour counts as well as the average, so one stormy hour can't hide.
@@ -142,15 +149,16 @@ var Calc = (function () {
     var n = Math.min(5, hours.length), best = null;
     for (var i = 0; i + n <= hours.length; i++) {
       var p = pts.slice(i, i + n), s = (p.reduce(function (a, b) { return a + b; }, 0) / n + Math.min.apply(null, p)) / 2;
-      // Over the limit is over the limit: never better than Poor, but still in order.
-      if (hours.slice(i, i + n).some(function (x) { return x.W > limit * 1.08; })) s *= 0.34;
+      // The windiest hour caps the lot, so a day that goes over the limit is never better than Iffy.
+      hours.slice(i, i + n).forEach(function (x) { if (x.W > limit * 1.08) s = Math.min(s, ease(x.W, x.gust, limit)); });
       if (!best || s > best.s) best = { s: s, hours: hours.slice(i, i + n) };
     }
     var h = best.hours, max = function (k) { return Math.max.apply(null, h.map(function (x) { return x[k]; })); }, sum = function (k) { return h.reduce(function (a, x) { return a + x[k]; }, 0); };
     return { s: best.s, from: h[0].time, to: h[n - 1].time, W: max('W'), gust: max('gust'), rain: sum('rain'), clear: Math.round(sum('clear') / n / 5) * 5,
       feels: Math.min.apply(null, h.map(function (x) { return x.feels; })), snow: h.some(function (x) { return x.rain > 0.1 && x.snow; }) };
   }
-  function outLabel(s) { return s >= 0.6 ? 'Good' : s >= 0.35 ? 'Fair' : 'Poor'; }
+  var BANDS = [[0.8, 'Very good'], [0.6, 'Good'], [0.35, 'Fair'], [0.17, 'Iffy'], [0.05, 'Poor'], [-1, 'Bad']];
+  function outLabel(s) { return BANDS.filter(function (b) { return s >= b[0]; })[0][1]; }
 
   // How good the sunrise should look from the top, 0 to 1, from the hours either side of it.
   // part is how far sunrise falls between hour i and the next, 0 to 1. Wind is left to windy().
@@ -168,8 +176,8 @@ var Calc = (function () {
     var m = function (k) { return Math.max(a.x[k], b.x[k]); };
     return { q: a.s * (1 - part) + b.s * part, sky: (part < 0.5 ? a : b).sky, W: m('W'), gust: m('gust'), rain: m('rain'), snow: a.x.snow, clear: Math.round((a.x.clear * (1 - part) + b.x.clear * part) / 5) * 5, feels: Math.min(a.x.feels, b.x.feels), inv: Math.max(a.x.inv.score, b.x.inv.score) };
   }
-  // Wind counts against it the same way as for a day out: over the limit is never better than Poor.
-  function windy(q, W, gust, limit) { return q * ease(W, gust, limit) * (W > limit * 1.08 ? 0.34 : 1); }
+  // Wind counts against it the same way as for a day out: over the limit is never better than Iffy.
+  function windy(q, W, gust, limit) { return q * ease(W, gust, limit); }
 
   // Was the forecast right? f is what was forecast, w is what was found on the hill.
   var WINDS = [['Calm, under 10 mph', 0, 10], ['Breezy, 10 to 20 mph', 10, 20], ['Windy, 20 to 30 mph', 20, 30], ['Very windy, 30 to 40 mph', 30, 40], ['Hard to stand, over 40 mph', 40, 999]];
@@ -205,6 +213,6 @@ var Calc = (function () {
   }
 
   return { LEVELS: LEVELS, profile: profile, at: at, feels: feels, cloudBands: cloudBands, freezing: freezing, clearChance: clearChance,
-    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, sunrise: sunrise, windy: windy, outLabel: outLabel, layers: layers };
+    inversion: inversion, invLabel: invLabel, hour: hour, bestWindow: bestWindow, WINDS: WINDS, check: check, dayOut: dayOut, sunrise: sunrise, windy: windy, outLabel: outLabel, BANDS: BANDS, iffyMax: iffyMax, layers: layers };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;

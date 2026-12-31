@@ -19,17 +19,19 @@ const shel=mk([[96,5,80,11],[307,4,80,11],[523,3,80,11],[744,2,80,11],[970,1,80,
 a.equal(C.hour(shel,0,1309).W,39); a.equal(C.hour(shel,0,1309).mid.W,25);
 // ranking areas for a day
 const on=(h,z)=>['09','10','11','12','13','14'].map(t=>Object.assign({},C.hour(h,0,z),{time:'2026-12-27T'+t+':00'}));
-const g=C.dayOut(on(fine,1000),25),bad=C.dayOut(on(storm,1200),25); a.equal(C.outLabel(g.s),'Good'); a.equal(C.outLabel(bad.s),'Poor');
+const g=C.dayOut(on(fine,1000),25),bad=C.dayOut(on(storm,1200),25); a.equal(C.outLabel(g.s),'Very good'); a.equal(C.outLabel(bad.s),'Bad');
 const mix=on(fine,1000); mix[2]=on(storm,1200)[2]; a(C.dayOut(mix,25).s<.6,'one stormy hour stops it being Good'); a.equal(C.dayOut(mix.slice(0,2),25),null);
 const gale=on(fine,1000).map(h=>Object.assign({},h,{W:73,gust:91})),windy=on(fine,1000).map(h=>Object.assign({},h,{W:36,gust:45})); a(C.dayOut(windy,25).s>C.dayOut(gale,25).s,'least bad still ranks first'); a.equal(C.outLabel(C.dayOut(windy,25).s),'Poor');
-const over=on(fine,1000).map((h,i)=>Object.assign({},h,{W:i===2||i===3?34:20,gust:36})); a.equal(C.outLabel(C.dayOut(over,30).s),'Poor','over the limit is Poor'); a.notEqual(C.outLabel(C.dayOut(over,35).s),'Poor');
+const over=on(fine,1000).map((h,i)=>Object.assign({},h,{W:i===2||i===3?34:20,gust:36})); a.equal(C.outLabel(C.dayOut(over,30).s),'Iffy','just over the limit is Iffy'); a(C.dayOut(over,35).s>=.6);
 // sunrise
 const sky=(h,m,hi)=>{h.cloud_cover_mid=[m];h.cloud_cover_high=[hi];return C.sunrise(h,0,1000)};
-a(C.windy(sky(fine,10,40).q,10,13,25)>=.8); a(sky(fine,10,40).q>sky(fine,0,0).q,'thin high cloud beats a bare sky'); a.equal(C.outLabel(sky(fine,100,40).q),'Poor','thick cloud hides it'); a.equal(C.outLabel(sky(storm,100,100).q),'Poor');
-a.equal(C.outLabel(sky(inv,0,30).q),'Good','above the cloud'); a.equal(sky(inv,0,30).sky,'Cloud below you'); a.equal(C.outLabel(C.windy(1,30,38,25)),'Poor','over the limit is Poor');
+a(C.windy(sky(fine,10,40).q,10,13,25)>=.8); a(sky(fine,10,40).q>sky(fine,0,0).q,'thin high cloud beats a bare sky'); a(sky(fine,100,40).q<.35,'thick cloud hides it'); a(sky(storm,100,100).q<.17);
+a(sky(inv,0,30).q>=.6,'above the cloud'); a.equal(sky(inv,0,30).sky,'Cloud below you'); a.equal(C.outLabel(C.windy(1,30,38,25)),'Iffy','just over the limit is Iffy');
 // inside the wind limit, dry and mostly clear is a Good day; just over it is not
 const near=(W,cl)=>C.outLabel(C.dayOut(on(fine,1000).map(h=>Object.assign({},h,{W,gust:W*1.25,clear:cl})),25).s);
-a.equal(near(23,75),'Good'); a.equal(near(25,75),'Good'); a.equal(near(26.5,75),'Fair'); a.equal(near(28,95),'Poor'); a.equal(near(23,20),'Fair');
+a.equal(near(23,75),'Good'); a.equal(near(25,75),'Good'); a.equal(near(26.5,75),'Fair'); a.equal(near(28,95),'Iffy'); a.equal(near(34,95),'Poor'); a.equal(near(45,95),'Bad');
+for(const L of [15,20,25,30,35,40]) for(let W=L*1.09;W<90;W+=.5){const l=C.outLabel(C.windy(1,W,W*1.25,L)); a(!/ood|Fair/.test(l),'over the limit is never better than Iffy'); if(W>C.iffyMax(L)) a(/Poor|Bad/.test(l),L+' '+W); }
+a.equal(C.iffyMax(40),40); a.equal(near(23,20),'Fair');
 let was=2; for(let W=5;W<90;W+=1){const s=C.dayOut(on(fine,1000).map(h=>Object.assign({},h,{W,gust:W*1.25})),25).s; a(s<=was,'more wind is never better'); was=s}
 // how was it
 const F={W:28,clear:65,rain:0},w=(wind,cloud,rain)=>C.check(F,{wind,cloud,rain});
