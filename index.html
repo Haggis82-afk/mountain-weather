@@ -14,7 +14,12 @@
 <header>
   <strong>Mountain Weather</strong>
   <nav aria-label="Screens">
-    <button data-tab="hill">Hill</button><button data-tab="here">Here</button><button data-tab="wk">Best areas</button><button data-tab="inv">Inversions</button><button data-tab="av">Avalanche</button><button data-tab="gates">Snow gates</button>
+    <button data-tab="hill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 6l4 7 3-4 6 11Z"/></svg><span>Hill</span></button>
+    <button data-tab="here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c-1-4-7-7-7-13a7 7 0 0 1 14 0c0 6-6 9-7 13Z"/><circle cx="12" cy="9" r="2.5"/></svg><span>Here</span></button>
+    <button data-tab="wk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2Z"/><path d="M9 4v14M15 6v14"/></svg><span class="full">Best areas</span><span class="brief">Areas</span></button>
+    <button data-tab="inv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11l5-8 5 8"/><path d="M2 15c2-3 4-3 5 0 1-3 4-3 5 0 1-3 4-3 5 0 1-3 4-3 5 0M4 20h16"/></svg><span>Inversions</span></button>
+    <button data-tab="av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20Z"/><path d="M12 10v5M12 17.500v.5"/></svg><span>Avalanche</span></button>
+    <button data-tab="gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V7M20 21V7M4 9h16v6H4M9 9l-3 6M14 9l-3 6M19 9l-3 6"/></svg><span class="full">Snow gates</span><span class="brief">Gates</span></button>
   </nav>
 </header>
 <div id="update" role="status" hidden><span>A new version is ready.</span> <button id="upgo">Update now</button></div>

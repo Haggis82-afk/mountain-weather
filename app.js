@@ -1,5 +1,5 @@
 (function () {
-  var VERSION = 22;
+  var VERSION = 23;
   var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   function put(k, v) {
@@ -163,8 +163,8 @@
       var over = today === 'Iffy' && max(function (y) { return y.W; }) > limit;
       win = '<div class="window ' + SOLID[today] + '"><b>' + (today === 'Late' ? 'Not much daylight left' : today === 'Iffy' ? (over ? 'Over your wind limit' : 'Could be okay') : !isBad(today) ? 'Go ' + span : Math.min.apply(null, a.map(function (y) { return y.W; })) > limit ? 'Too windy on top' : w.kind === 'none' ? 'Bad day for this hill' : 'Only a short spell') + '</b>' +
         (today === 'Late' || w.kind === 'none' ? 'The least bad spell is ' + span + '. ' : today === 'Iffy' && w.kind === 'near' ? 'The best of it is ' + span + (over ? ', if you are happy with more wind. ' : '. ') : w.kind === 'near' ? 'Windy, and close to your limit. ' : (today === 'Iffy' || isBad(today) ? 'The best of it is ' + span + ': ' : '') + (w.kind === 'clear' ? 'Dry, with a fair chance of a clear top. ' : 'Dry, but the top may be in cloud. ')) + detail + '</div>';
-    } else win = '<div class="window sn"><b>No daylight left today</b></div>';
-    var cl = level; el.classList.toggle('isfar', far(d.date)); win = win.replace(/<\/div>$/, avWarn(hill, d.date) + rough(d.date) + '</div>') + (avOff() ? '' : avHill(hill, d.date, 'Avalanche hazard'));
+    } else win = '<div class="window sn"><b>It\'s dark now. See tomorrow</b></div>';
+    var cl = level; el.classList.toggle('isfar', far(d.date)); win = win.replace(/<\/div>$/, avWarn(hill, d.date, !w) + rough(d.date) + '</div>') + (avOff() ? '' : avHill(hill, d.date, 'Avalanche hazard'));
     el.innerHTML = head + '<div class="days">' + days.map(function (q, i) { return dayTab(q.date, i, i === day, word(q)); }).join('') + '</div>' + cut(x) + '<p>At ' + hh(x.time) + ': ' + cloudWords(x).replace(/^./, function (c) { return c.toLowerCase(); }) + ' Clear summit chance ' + x.clear + '%. Cloud inversion ' + Calc.invLabel(x.inv.score).toLowerCase() + '.</p>' + win +
       '<div class="limit"><label for="lim">Most summit wind I\'d walk in</label><select id="lim">' + [15, 20, 25, 30, 35, 40].map(function (v) { return '<option value="' + v + '"' + (v === limit ? ' selected' : '') + '>' + v + ' mph</option>'; }).join('') + '</select></div>' + windWarn() +
       '<h2>Hour by hour at the summit</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Wind, gust<br>mph</th><th>Temp</th><th>Feels</th><th>Rain or snow<br>mm</th><th>Clear<br>top</th></tr></thead><tbody>' +
@@ -662,9 +662,9 @@
     return rec && rec.l ? '<p class="avl"><i class="v' + rec.l + '"></i><b>' + Aval.LEVELS[rec.l] + ' avalanche hazard</b>, ' + f.area.name + '</p>' : '';
   }
   // A plain warning inside the big coloured verdict, so a good weather day is never read as a safe one.
-  function avWarn(h, date) {
+  function avWarn(h, date, dark) {
     var f = Aval.find(h.lat, h.lon), rec = f.inside && avRec(f.area, date);
-    return rec && rec.l >= 2 ? '<p class="rough">That is only the weather. Avalanche hazard is ' + Aval.LEVELS[rec.l].toLowerCase() + '.</p>' : '';
+    return rec && rec.l >= 2 ? '<p class="rough">' + (dark ? '' : 'That is only the weather. ') + 'Avalanche hazard is ' + Aval.LEVELS[rec.l].toLowerCase() + '.</p>' : '';
   }
   function avMap(date) {
     var X = function (p) { return ((p[0] - COAST.west) * COAST.kx).toFixed(1) + ' ' + ((COAST.north - p[1]) * COAST.ky).toFixed(1); };
